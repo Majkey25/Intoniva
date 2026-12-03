@@ -64,3 +64,17 @@ No release was published by these checks.
 Run `gradlew.bat :app:testDebugUnitTest :app:lintDebug` for the standard checks. `ChordEmissionRegressionTest` covers balanced extensions, singleton pitch-class evidence, nearby major triads and rapid timeline alignment. `ChordAnalyzerTest` includes recorded GuitarSet audio, distorted riffs, noise and seven input rates.
 
 `GuitarSetCorpusTest` and `BasicPitchCorpusTest` are optional measurement harnesses. Their corpus files live under `.reference/tmp/chord-benchmark`; absent fixtures are reported as skips. Passing a measurement harness alone is not an accuracy acceptance gate. Raw A/B reports are retained there; synthetic files and model experiments are not APK assets.
+
+For `GuitarSetCorpusTest`, download `annotation.zip` and `audio_mono-mic.zip`
+from [GuitarSet 1.1.0](https://zenodo.org/records/3371780) into `.reference/tmp`.
+From the repository root, run:
+
+```sh
+python tools/prepare_guitarset.py .reference/tmp/annotation.zip .reference/tmp/audio_mono-mic.zip
+./gradlew :app:testDebugUnitTest --tests '*GuitarSetCorpusTest'
+```
+
+The script requires Python 3.12 or later and verifies both archive hashes. It
+prepares six performances each of Rock2 (142 BPM, D) and Jazz3 (150 BPM, C),
+using the accompaniment recordings and their manually verified performed-chord
+layer. It leaves existing output directories intact. Use `gradlew.bat` on Windows.
