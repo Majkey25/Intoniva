@@ -68,6 +68,8 @@
     <string name="show_chord_diagrams">Show chord diagrams</string>
     <string name="chord_voicing">Voicing for %1$s</string>
     <string name="chord_diagram_description">Chord diagram. Frets from low to high: %1$s</string>
+    <string name="chord_string_finger">String %1$d, finger %2$d.</string>
+    <string name="chord_barre_finger">Barre with finger %1$d across strings %2$d to %3$d at fret %4$d.</string>
     <string name="chord_shape_standard_only">Canonical diagrams are available for Standard E guitar and Standard C ukulele.</string>
     <string name="chord_diagram_unavailable">No verified diagram for this chord.</string>
     <string name="fret_number">Fret %1$d</string>
@@ -236,7 +238,7 @@
     <string name="percent_value">%1$d%%</string>
     <string name="advanced_audio">Advanced audio</string>
     <string name="noise_rejection">Noise rejection</string>
-    <string name="noise_rejection_help">Requires the instrument to stand farther above room noise.</string>
+    <string name="noise_rejection_help">Requires a clearer signal above room noise. Available below maximum microphone sensitivity.</string>
     <string name="noise_rejection_value">Noise rejection: %1$d%%</string>
     <string name="harmonic_protection">Harmonic protection</string>
     <string name="harmonic_protection_help">Higher values resist octave and subharmonic jumps.</string>
@@ -313,6 +315,10 @@
     <string name="auto_scroll_permission_ready">Ready</string>
     <string name="auto_scroll_permission_required">Required</string>
     <string name="auto_scroll_speed">Scroll speed</string>
+    <string name="auto_scroll_speed_level">Scroll speed: %1$d</string>
+    <string name="auto_scroll_bubble_instructions">On your home screen, touch and hold Auto-scroll, then tap Bubble.</string>
+    <string name="auto_scroll_bubble_hide_to_start">Collapse the bubble to start scrolling the app behind it.</string>
+    <string name="auto_scroll_use_floating_controls">Use floating controls</string>
     <string name="auto_scroll_show_controls">Show floating controls</string>
     <string name="auto_scroll_privacy_note">Intoniva only performs swipe gestures. It does not read, store, or send screen content.</string>
     <string name="auto_scroll_disclosure_title">How Auto-scroll works</string>

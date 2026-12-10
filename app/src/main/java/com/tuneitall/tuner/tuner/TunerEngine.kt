@@ -23,11 +23,12 @@ data class TunerReading(
     val inTune: Boolean,
 )
 
-class TunerEngine {
+class TunerEngine(private val clockMillis: () -> Long = { System.nanoTime() / 1_000_000L }) {
     private val needleSmoother = NeedleSmoother()
     private var context: EngineContext? = null
     private var currentTarget: MidiNote? = null
     private var smoothedDetected: MidiNote? = null
+    private var lastPitchMillis: Long? = null
 
     fun update(
         estimate: PitchEstimate,
@@ -38,7 +39,13 @@ class TunerEngine {
         settings: TunerAudioSettings,
     ): TunerReading {
         require(selectedString in tuning.notesLowToHigh.indices) { "Selected string is outside the tuning" }
-        resetIfContextChanged(EngineContext(mode, tuning, selectedString, referencePitch, settings))
+        val now = clockMillis()
+        val next = EngineContext(mode, tuning, selectedString, referencePitch, settings)
+        if (context != next || lastPitchMillis?.let { now - it > NEEDLE_RESET_GAP_MILLIS } == true) {
+            reset()
+            context = next
+        }
+        lastPitchMillis = now
 
         val detected = MusicMath.nearestMidi(estimate.hertz, referencePitch)
         if (detected != smoothedDetected) {
@@ -66,6 +73,7 @@ class TunerEngine {
         context = null
         currentTarget = null
         smoothedDetected = null
+        lastPitchMillis = null
         needleSmoother.reset()
     }
 
@@ -110,12 +118,6 @@ class TunerEngine {
         referencePitch: ReferencePitch,
     ): Double = abs(MusicMath.cents(hertz, MusicMath.frequency(note, referencePitch)))
 
-    private fun resetIfContextChanged(next: EngineContext) {
-        if (context == next) return
-        reset()
-        context = next
-    }
-
     private data class EngineContext(
         val mode: TunerMode,
         val tuning: TuningPreset,
@@ -142,6 +144,7 @@ class TunerEngine {
     }
 
     private companion object {
+        const val NEEDLE_RESET_GAP_MILLIS = 200L
         const val TARGET_HYSTERESIS_CENTS = 8.0
     }
 }

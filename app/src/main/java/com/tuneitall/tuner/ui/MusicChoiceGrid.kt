@@ -22,6 +22,7 @@ internal fun <T> MusicChoiceGrid(
     tag: (T) -> String,
     onSelected: (T) -> Unit,
     modifier: Modifier = Modifier,
+    enabled: (T) -> Boolean = { true },
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         choices.chunked(columns).forEach { row ->
@@ -29,6 +30,7 @@ internal fun <T> MusicChoiceGrid(
                 row.forEach { choice ->
                     FilterChip(
                         selected = selected(choice),
+                        enabled = enabled(choice),
                         onClick = { onSelected(choice) },
                         label = { Text(label(choice)) },
                         colors = currentPlaneChipColors(),
