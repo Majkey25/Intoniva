@@ -24,7 +24,7 @@
         <item quantity="many">%1$d cents altos</item>
         <item quantity="other">%1$d cents altos</item>
     </plurals>
-    <string name="reference_pitch_value">A4 = %1$.1f Hz</string>
+    <string name="reference_pitch_value">A4 = %1$.2f Hz</string>
     <string name="tap_string_to_hear">Toca una cuerda para oír su nota de referencia</string>
     <string name="string_button_description">Cuerda %1$d %2$s</string>
     <string name="settings">Ajustes</string>
@@ -265,6 +265,7 @@
     <string name="audio_input_auto">Auto</string>
     <string name="audio_input_raw">Sin procesar</string>
     <string name="audio_input_compatible">Compatible</string>
+    <string name="audio_input_device_mic">Micrófono del dispositivo</string>
     <string name="raw_input_unavailable">La entrada sin procesar no está disponible en este dispositivo.</string>
     <string name="audio_input_not_listening">Sin escuchar</string>
     <string name="active_audio_input">Entrada activa: %1$s</string>
@@ -321,7 +322,10 @@
     <string name="auto_scroll_permission_required">Obligatorio</string>
     <string name="auto_scroll_speed">Velocidad de desplazamiento</string>
     <string name="auto_scroll_speed_level">Velocidad de desplazamiento: %1$d</string>
-    <string name="auto_scroll_bubble_instructions">En la pantalla de inicio, mantén pulsado Desplazamiento automático y toca Burbuja.</string>
+    <string name="auto_scroll_system_bubble">Burbuja del sistema</string>
+    <string name="auto_scroll_bubble_instructions">Busca el icono independiente de Desplazamiento automático en la pantalla de inicio o en la lista de aplicaciones. Mantenlo pulsado y elige Burbuja.</string>
+    <string name="auto_scroll_open_home">Ir a la pantalla de inicio</string>
+    <string name="auto_scroll_bubble_unavailable">Si el lanzador no ofrece la opción Burbuja, usa los controles flotantes.</string>
     <string name="auto_scroll_bubble_hide_to_start">Contrae la burbuja para empezar a desplazar la aplicación que está detrás.</string>
     <string name="auto_scroll_use_floating_controls">Usar controles flotantes</string>
     <string name="auto_scroll_show_controls">Mostrar controles flotantes</string>

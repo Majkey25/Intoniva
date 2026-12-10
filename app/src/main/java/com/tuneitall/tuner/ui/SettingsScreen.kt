@@ -254,7 +254,7 @@ private fun ReferencePitchSettings(referencePitch: ReferencePitch, onReferencePi
     }
     SettingsDisclosure(
         stringResource(R.string.reference_pitch), R.drawable.ic_setting_music_note,
-        "settings_reference_pitch", "A4 · ${formatPitch(referencePitch.hertz)} Hz",
+        "settings_reference_pitch", stringResource(R.string.reference_pitch_value, referencePitch.hertz),
     ) {
         Text(stringResource(R.string.reference_pitch_help), style = MaterialTheme.typography.bodyMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -579,8 +579,11 @@ private fun AdvancedAudioSettings(
     Text(
         stringResource(
             R.string.active_audio_input,
-            state.audioInputCapabilities.activeSource?.let { inputSourceName(it) }
-                ?: stringResource(R.string.audio_input_not_listening),
+            when (val activeSource = state.audioInputCapabilities.activeSource) {
+                null -> stringResource(R.string.audio_input_not_listening)
+                AudioInputSource.AUTO -> stringResource(R.string.audio_input_device_mic)
+                else -> inputSourceName(activeSource)
+            },
         ),
         style = MaterialTheme.typography.bodyMedium,
     )
@@ -655,7 +658,7 @@ private fun appLanguageName(language: AppLanguage): String = stringResource(
     },
 )
 
-private fun formatPitch(hertz: Double): String = String.format(Locale.US, "%.1f", hertz)
+private fun formatPitch(hertz: Double): String = String.format(Locale.US, "%.2f", hertz)
 
 private const val NORMAL_REFERENCE_MIN = 430.0
 private const val NORMAL_REFERENCE_MAX = 450.0

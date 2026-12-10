@@ -22,7 +22,7 @@
         <item quantity="one">%1$d cent sharp</item>
         <item quantity="other">%1$d cents sharp</item>
     </plurals>
-    <string name="reference_pitch_value">A4 = %1$.1f Hz</string>
+    <string name="reference_pitch_value">A4 = %1$.2f Hz</string>
     <string name="tap_string_to_hear">Tap a string to hear its reference tone</string>
     <string name="string_button_description">String %1$d %2$s</string>
     <string name="settings">Settings</string>
@@ -260,6 +260,7 @@
     <string name="audio_input_auto">Auto</string>
     <string name="audio_input_raw">Raw</string>
     <string name="audio_input_compatible">Compatible</string>
+    <string name="audio_input_device_mic">Device microphone</string>
     <string name="raw_input_unavailable">Raw input is unavailable on this device.</string>
     <string name="audio_input_not_listening">Not listening</string>
     <string name="active_audio_input">Active input: %1$s</string>
@@ -316,7 +317,10 @@
     <string name="auto_scroll_permission_required">Required</string>
     <string name="auto_scroll_speed">Scroll speed</string>
     <string name="auto_scroll_speed_level">Scroll speed: %1$d</string>
-    <string name="auto_scroll_bubble_instructions">On your home screen, touch and hold Auto-scroll, then tap Bubble.</string>
+    <string name="auto_scroll_system_bubble">System bubble</string>
+    <string name="auto_scroll_bubble_instructions">Find the separate Auto-scroll icon on your Home screen or in the app list. Touch and hold it, then choose Bubble.</string>
+    <string name="auto_scroll_open_home">Go to Home screen</string>
+    <string name="auto_scroll_bubble_unavailable">If your launcher has no Bubble option, use floating controls.</string>
     <string name="auto_scroll_bubble_hide_to_start">Collapse the bubble to start scrolling the app behind it.</string>
     <string name="auto_scroll_use_floating_controls">Use floating controls</string>
     <string name="auto_scroll_show_controls">Show floating controls</string>

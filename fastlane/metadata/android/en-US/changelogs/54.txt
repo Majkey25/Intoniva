@@ -1,0 +1,2 @@
+Find the separate Auto-scroll icon for Android 17 from the setup screen. Floating controls stay available if your launcher has no Bubble option.
+Scroll speed is more consistent when you rotate the phone. The tuner keeps both decimal places in the A4 setting and waits briefly for its reference tone to fade.

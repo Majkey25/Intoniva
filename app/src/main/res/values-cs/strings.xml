@@ -26,7 +26,7 @@
         <item quantity="many">O %1$d centů výš</item>
         <item quantity="other">O %1$d centů výš</item>
     </plurals>
-    <string name="reference_pitch_value">A4 = %1$.1f Hz</string>
+    <string name="reference_pitch_value">A4 = %1$.2f Hz</string>
     <string name="tap_string_to_hear">Klepni na strunu a poslechni si referenční tón</string>
     <string name="string_button_description">Struna %1$d %2$s</string>
     <string name="settings">Nastavení</string>
@@ -270,6 +270,7 @@
     <string name="audio_input_auto">Auto</string>
     <string name="audio_input_raw">Nezpracovaný</string>
     <string name="audio_input_compatible">Kompatibilní</string>
+    <string name="audio_input_device_mic">Mikrofon zařízení</string>
     <string name="raw_input_unavailable">Nezpracovaný vstup není v tomto zařízení dostupný.</string>
     <string name="audio_input_not_listening">Mikrofon neposlouchá</string>
     <string name="active_audio_input">Aktivní vstup: %1$s</string>
@@ -326,7 +327,10 @@
     <string name="auto_scroll_permission_required">Vyžadováno</string>
     <string name="auto_scroll_speed">Rychlost posouvání</string>
     <string name="auto_scroll_speed_level">Rychlost posouvání: %1$d</string>
-    <string name="auto_scroll_bubble_instructions">Na domovské obrazovce podržte ikonu Automatické posouvání a zvolte Bublina.</string>
+    <string name="auto_scroll_system_bubble">Systémová bublina</string>
+    <string name="auto_scroll_bubble_instructions">Na ploše nebo v seznamu aplikací najděte samostatnou ikonu Automatické posouvání. Podržte ji a zvolte Bublina.</string>
+    <string name="auto_scroll_open_home">Přejít na plochu</string>
+    <string name="auto_scroll_bubble_unavailable">Pokud v nabídce chybí Bublina, použijte plovoucí ovládání.</string>
     <string name="auto_scroll_bubble_hide_to_start">Sbalte bublinu. Začne se posouvat aplikace pod ní.</string>
     <string name="auto_scroll_use_floating_controls">Použít plovoucí ovládání</string>
     <string name="auto_scroll_show_controls">Zobrazit plovoucí ovládání</string>

@@ -132,6 +132,38 @@ class MusicToolsScreenTest {
     }
 
     @Test
+    fun bubbleSetupOpensHomeAndOffersFloatingControls() {
+        var openHomeCalls = 0
+        var showFloating by mutableStateOf(false)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        compose.setContent {
+            TuneItAllTheme {
+                AutoScrollScreen(
+                    overlayAllowed = false,
+                    accessibilityEnabled = true,
+                    speed = 15,
+                    onSpeedChanged = {},
+                    onOpenOverlaySettings = {},
+                    onOpenAccessibilitySettings = {},
+                    onShowControls = {},
+                    showAppBubbleInstructions = true,
+                    showFloatingControls = showFloating,
+                    onShowFloatingControls = { showFloating = true },
+                    onOpenHome = { openHomeCalls++ },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("auto_scroll_overlay_permission").assertDoesNotExist()
+        compose.onNodeWithTag("auto_scroll_open_home").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, openHomeCalls) }
+        compose.onNodeWithText(context.getString(R.string.auto_scroll_use_floating_controls))
+            .performScrollTo().performClick()
+        compose.onNodeWithTag("auto_scroll_overlay_permission").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("auto_scroll_show_controls").assertIsNotEnabled()
+    }
+
+    @Test
     fun accessibilitySettingsRequireDisclosureAcceptance() {
         var settingsOpened = false
         compose.setContent {

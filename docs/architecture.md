@@ -2,7 +2,7 @@
 
 Intoniva is one native Android application module.
 
-Audio flows through `AudioRecord` -> 4,096-sample overlapping PCM windows ->
+Audio flows through `AudioRecord` -> 8,192-sample overlapping PCM windows ->
 multi-candidate YIN analysis -> adaptive noise floor -> bounded online pitch
 tracker -> note targeting and hysteresis -> needle-only visual smoothing ->
 immutable UI state. This is a clean-room, pYIN-derived streaming tracker, not a
@@ -11,10 +11,12 @@ full offline pYIN implementation. No microphone samples are persisted.
 Reference tones and the confirmation chime are generated from PCM math at
 runtime. Reference tones use a decaying harmonic pluck with a silent tail and
 media audio routing. Switching tones applies a short volume ramp before the old
-track is released, avoiding abrupt waveform cuts. The one-shot confirmation
-uses notification sonification routing, respects system Silent/DND behavior,
-and does not post a notification. A bounded input gate excludes the confirmation
-window from pitch detection so the app cannot tune against its own chime.
+track is released, avoiding abrupt waveform cuts. Tuning drops microphone samples
+for 300 ms after the reference output stops so its tail stays out of the next
+analysis window. The one-shot confirmation uses notification sonification
+routing, respects system Silent/DND behavior, and does not post a notification.
+A bounded input gate excludes the confirmation window from pitch detection so
+the app cannot tune against its own chime.
 
 The metronome owns one continuous mono PCM16 `AudioTrack` at 48 kHz. A bounded
 schedule and fixed 1,024-frame buffers drive its generated clicks. Playback is

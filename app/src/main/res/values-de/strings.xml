@@ -22,7 +22,7 @@
         <item quantity="one">%1$d Cent zu hoch</item>
         <item quantity="other">%1$d Cent zu hoch</item>
     </plurals>
-    <string name="reference_pitch_value">A4 = %1$.1f Hz</string>
+    <string name="reference_pitch_value">A4 = %1$.2f Hz</string>
     <string name="tap_string_to_hear">Tippe auf eine Saite, um den Referenzton zu hören</string>
     <string name="string_button_description">Saite %1$d %2$s</string>
     <string name="settings">Einstellungen</string>
@@ -260,6 +260,7 @@
     <string name="audio_input_auto">Auto</string>
     <string name="audio_input_raw">Roh</string>
     <string name="audio_input_compatible">Kompatibel</string>
+    <string name="audio_input_device_mic">Gerätemikrofon</string>
     <string name="raw_input_unavailable">Rohdaten-Eingang ist auf diesem Gerät nicht verfügbar.</string>
     <string name="audio_input_not_listening">Hört nicht zu</string>
     <string name="active_audio_input">Aktiver Eingang: %1$s</string>
@@ -316,7 +317,10 @@
     <string name="auto_scroll_permission_required">Erforderlich</string>
     <string name="auto_scroll_speed">Scroll-Geschwindigkeit</string>
     <string name="auto_scroll_speed_level">Scroll-Geschwindigkeit: %1$d</string>
-    <string name="auto_scroll_bubble_instructions">Halte auf dem Startbildschirm das Symbol „Auto-Scroll“ gedrückt und tippe auf „Bubble“.</string>
+    <string name="auto_scroll_system_bubble">System-Bubble</string>
+    <string name="auto_scroll_bubble_instructions">Suche das separate Symbol „Auto-Scroll“ auf dem Startbildschirm oder in der App-Liste. Halte es gedrückt und wähle „Bubble“.</string>
+    <string name="auto_scroll_open_home">Zum Startbildschirm</string>
+    <string name="auto_scroll_bubble_unavailable">Wenn dein Launcher die Option „Bubble“ nicht anbietet, nutze die schwebende Steuerung.</string>
     <string name="auto_scroll_bubble_hide_to_start">Klappe die Bubble ein, um in der App dahinter zu scrollen.</string>
     <string name="auto_scroll_use_floating_controls">Schwebende Steuerung verwenden</string>
     <string name="auto_scroll_show_controls">Schwebende Steuerung anzeigen</string>

@@ -15,19 +15,18 @@ analytics, tracking, onboarding, or network permission.
 
 Intoniva is free on [Google Play](https://play.google.com/store/apps/details?id=com.tuneitall.tuner).
 All features are free. There are no subscriptions or paid feature unlocks.
-Latest source version: `0.3.0-alpha.50`. The Play version can lag behind while
-Google reviews an update. See the dated [release record](docs/store/2026-10-31-alpha47-release.md).
+Latest source version: `0.3.0-alpha.51`. The Play version can lag while
+Google reviews an update.
 
 ## Download
 
 [Google Play: free download](https://play.google.com/store/apps/details?id=com.tuneitall.tuner)
 
-[![Download Intoniva APK](https://img.shields.io/badge/Download-Intoniva_APK-111111?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Majkey25/Intoniva/releases/download/v0.3.0-alpha.47/Intoniva-v0.3.0-alpha.47-debug.apk)
+[![Download Intoniva APK](https://img.shields.io/badge/Download-Intoniva_APK-111111?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Majkey25/Intoniva/releases)
 
-The current APK supports Android 8.0 and newer. It is a debug-signed testing
-build distributed through GitHub, so Android may ask for permission to install
-an app from this source. The APK and its SHA-256 checksum are also available on
-the [release page](https://github.com/Majkey25/Intoniva/releases/tag/v0.3.0-alpha.47).
+Open the newest GitHub release and choose the APK under Assets. Its SHA-256
+checksum is listed alongside it. The debug-signed testing APK supports Android
+8.0 and newer. Android may ask for permission to install it from GitHub.
 
 ## Features
 
@@ -46,7 +45,8 @@ the [release page](https://github.com/Majkey25/Intoniva/releases/tag/v0.3.0-alph
   into detection; wider ranges and Chromatic mode briefly gate microphone input.
 - Choose sharps or flats and split or inline headstocks where supported.
   Six-string guitar offers 3+3 and 6-inline layouts, with numbered strings.
-- Set the A4 reference from **410.0 to 480.0 Hz** in 0.1 Hz steps, including
+- Set the A4 reference from **410.00 to 480.00 Hz**. Type a value to 0.01 Hz,
+  or use the slider and buttons in 0.1 Hz steps, including
   444 Hz. Reset to the standard 440 Hz. Out-of-range values are rejected and
   unusually low or high references require confirmation.
 
@@ -167,11 +167,14 @@ are not included.
 ### Hands-free auto-scroll
 
 - Scroll chord sheets in Intoniva or content in other Android apps.
-- On Android 17 launchers with App Bubbles, touch and hold the Auto-scroll
-  icon on the home screen and choose Bubble. Open the app you want to scroll,
-  tap Start in the bubble controls, then collapse the bubble.
-- Floating controls are also available. Start collapses the overlay to the
-  screen edge. Tap the overlay bubble to stop and reopen the controls.
+- On Android 17 with a supported launcher, open Auto-scroll in Intoniva and
+  tap Go to Home screen. Find the separate Auto-scroll icon on the home screen
+  or in the app list. Touch and hold it, then choose Bubble. Open the app you
+  want to scroll, tap Start in the bubble, then collapse it. Open the bubble
+  again to stop scrolling.
+- If Bubble is unavailable, choose Use floating controls in Auto-scroll.
+  Start collapses the overlay to the screen edge. Tap the overlay bubble to
+  stop and reopen the controls.
 - Both modes require Accessibility. Floating controls also need overlay permission.
 - The Accessibility service sends swipe gestures only. It cannot retrieve
   window contents and does not read, store or transmit screen text.

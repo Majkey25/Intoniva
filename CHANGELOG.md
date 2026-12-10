@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0-alpha.51, 2026-12-10
+
+* Find the Android 17 Auto-scroll icon from setup, with a direct route to the Home screen and the floating-controls fallback alongside it.
+* Keep Auto-scroll speed steps distinct in portrait and landscape and reposition floating controls on rotation. Stop scrolling when the screen turns off or the controls open.
+* Ignore the reference tone's speaker tail, show calibration to two decimals, and identify the device microphone when Android falls back to it.
+
 ## 0.3.0-alpha.50, 2026-12-10
 
 * Open Auto-scroll as a system bubble on supported Android 17 launchers. Floating controls follow the app theme and remain available on older Android versions.
