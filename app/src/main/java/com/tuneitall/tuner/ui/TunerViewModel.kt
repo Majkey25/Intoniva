@@ -141,6 +141,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
     private val confirmationTracker = InTuneConfirmationTracker()
     private val readingRetainer = TunerReadingRetainer()
     private val feedbackInputGate = FeedbackInputGate()
+    private val referenceInputGate = FeedbackInputGate()
     private val pitchPipelineLock = Any()
     @Volatile
     private var audioSessionGeneration = 0L
@@ -464,6 +465,8 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
         tonePlayer.stop {
             synchronized(pitchPipelineLock) {
                 if (!isCurrentReference(generation) || !mutableUiState.value.referenceTonePlaying) return@synchronized
+                // Skip the speaker tail before assembling fresh microphone windows.
+                referenceInputGate.suppress(SystemClock.elapsedRealtime(), REFERENCE_TONE_TAIL_MILLIS)
                 updateDetectionContextLocked { it.copy(referenceTonePlaying = false) }
             }
         }
@@ -665,7 +668,8 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
         return !cleared && foreground &&
             tunerActive &&
             current.listening &&
-            !current.referenceTonePlaying
+            !current.referenceTonePlaying &&
+            referenceInputGate.accepts(SystemClock.elapsedRealtime())
     }
 
     private fun updateDetectionContext(transform: (TunerUiState) -> TunerUiState) = synchronized(pitchPipelineLock) {
@@ -730,6 +734,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
         const val DEFAULT_TUNING_ID = "guitar-6-standard"
         const val ANALYSIS_WINDOW_SIZE = 8_192
         const val REFERENCE_PREVIEW_MILLIS = 1_050L
+        const val REFERENCE_TONE_TAIL_MILLIS = 300L
         // ponytail: bounded to short output/room tails; measure longer routes before widening.
         const val CONFIRMATION_FEEDBACK_MILLIS = 400L
     }

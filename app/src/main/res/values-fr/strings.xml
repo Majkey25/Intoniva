@@ -24,7 +24,7 @@
         <item quantity="many">%1$d cents trop hauts</item>
         <item quantity="other">%1$d cents trop hauts</item>
     </plurals>
-    <string name="reference_pitch_value">A4 = %1$.1f Hz</string>
+    <string name="reference_pitch_value">A4 = %1$.2f Hz</string>
     <string name="tap_string_to_hear">Touchez une corde pour entendre sa note de référence</string>
     <string name="string_button_description">Corde %1$d %2$s</string>
     <string name="settings">Paramètres</string>
@@ -265,6 +265,7 @@
     <string name="audio_input_auto">Auto</string>
     <string name="audio_input_raw">Brute</string>
     <string name="audio_input_compatible">Compatible</string>
+    <string name="audio_input_device_mic">Microphone de l’appareil</string>
     <string name="raw_input_unavailable">L’entrée brute est indisponible sur cet appareil.</string>
     <string name="audio_input_not_listening">Aucune écoute</string>
     <string name="active_audio_input">Entrée active : %1$s</string>
@@ -321,7 +322,10 @@
     <string name="auto_scroll_permission_required">Requis</string>
     <string name="auto_scroll_speed">Vitesse de défilement</string>
     <string name="auto_scroll_speed_level">Vitesse de défilement : %1$d</string>
-    <string name="auto_scroll_bubble_instructions">Sur l’écran d’accueil, appuyez longuement sur Défilement automatique, puis touchez Bulle.</string>
+    <string name="auto_scroll_system_bubble">Bulle système</string>
+    <string name="auto_scroll_bubble_instructions">Recherchez l’icône Défilement automatique sur l’écran d’accueil ou dans la liste des applications. Appuyez longuement dessus, puis choisissez Bulle.</string>
+    <string name="auto_scroll_open_home">Accéder à l’écran d’accueil</string>
+    <string name="auto_scroll_bubble_unavailable">Si le lanceur ne propose pas Bulle, utilisez les commandes flottantes.</string>
     <string name="auto_scroll_bubble_hide_to_start">Réduisez la bulle pour faire défiler l’application située derrière.</string>
     <string name="auto_scroll_use_floating_controls">Utiliser les commandes flottantes</string>
     <string name="auto_scroll_show_controls">Afficher les commandes flottantes</string>

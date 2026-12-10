@@ -3,12 +3,17 @@ package com.tuneitall.tuner.autoscroll
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityEvent
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,10 +28,19 @@ class AutoScrollAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var running = false
     private var bubbleTaskId: Int? = null
-    private var bubblePaused = false
     private var runGeneration = 0L
     private var speedLevel = AutoScrollSpeed.DEFAULT_LEVEL
     private val nextBatch = Runnable(::dispatchNextBatch)
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = stop()
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        ContextCompat.registerReceiver(
+            this, screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+    }
 
     override fun onServiceConnected() {
         instance = this
@@ -39,6 +53,7 @@ class AutoScrollAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = stop()
 
     override fun onDestroy() {
+        unregisterReceiver(screenOffReceiver)
         stop()
         if (instance === this) instance = null
         super.onDestroy()
@@ -61,7 +76,6 @@ class AutoScrollAccessibilityService : AccessibilityService() {
         runGeneration++
         running = false
         bubbleTaskId = null
-        bubblePaused = false
         handler.removeCallbacks(nextBatch)
         publishState()
     }
@@ -74,21 +88,8 @@ class AutoScrollAccessibilityService : AccessibilityService() {
         if (bubbleTaskId == taskId) stop()
     }
 
-    fun pauseBubble(taskId: Int) {
-        if (bubbleTaskId != taskId) return
-        bubblePaused = true
-        runGeneration++
-        handler.removeCallbacks(nextBatch)
-    }
-
-    fun resumeBubble(taskId: Int) {
-        if (bubbleTaskId != taskId || !bubblePaused) return
-        bubblePaused = false
-        dispatchNextBatch()
-    }
-
     private fun dispatchNextBatch(): Boolean {
-        if (!running || bubblePaused) return false
+        if (!running) return false
         val screenAvailable = getSystemService(PowerManager::class.java).isInteractive &&
             !getSystemService(KeyguardManager::class.java).isKeyguardLocked
         if (!screenAvailable || (bubbleTaskId == null && !AutoScrollPermissionState.canDrawOverlays(this))) {
@@ -97,11 +98,11 @@ class AutoScrollAccessibilityService : AccessibilityService() {
         }
         val generation = runGeneration
         val profile = AutoScrollGestureProfileFactory.create(AutoScrollSettings.defaults, speedLevel)
-        val width = resources.displayMetrics.widthPixels.toFloat()
+        val width = resources.displayMetrics.widthPixels
         val height = resources.displayMetrics.heightPixels
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
         val startY = height * profile.startYFraction
-        val endY = profile.endYPixels(height, touchSlop)
+        val endY = profile.endYPixels(height, touchSlop, maxOf(width, height))
         // Cross both ordinary and paging slop before the long-press deadline.
         val durationMs = profile.durationForTravelMs(startY - endY, touchSlop, ViewConfiguration.getLongPressTimeout())
         val path = Path().apply {

@@ -52,7 +52,8 @@ class AutoScrollBubbleActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        AutoScrollAccessibilityService.instance?.pauseBubble(taskId)
+        // Opening the controls stops the run, even between swipe batches.
+        AutoScrollAccessibilityService.instance?.stopBubble(taskId)
     }
 
     override fun onResume() {
@@ -75,8 +76,6 @@ class AutoScrollBubbleActivity : ComponentActivity() {
         } else if (startWhenHidden) {
             startWhenHidden = false
             AutoScrollAccessibilityService.instance?.startFromBubble(AutoScrollPreferences(this).speed, taskId)
-        } else {
-            AutoScrollAccessibilityService.instance?.resumeBubble(taskId)
         }
     }
 

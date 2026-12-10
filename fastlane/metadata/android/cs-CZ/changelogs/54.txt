@@ -1,0 +1,2 @@
+Nastavení vás navede k samostatné ikoně Automatické posouvání na Androidu 17. Pokud v nabídce chybí Bublina, můžete použít plovoucí ovládání.
+Rychlost posouvání se při otočení telefonu mění méně. Ladička zobrazuje nastavení A4 na dvě desetinná místa a po přehrání referenčního tónu počká, až dozní.

@@ -109,6 +109,9 @@ fun AutoScrollRoute() {
         showAppBubbleInstructions = appBubbles,
         showFloatingControls = showFloatingControls,
         onShowFloatingControls = { showFloatingControls = true },
+        onOpenHome = {
+            context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
+        },
     )
 }
 
@@ -126,6 +129,7 @@ fun AutoScrollScreen(
     showAppBubbleInstructions: Boolean = false,
     showFloatingControls: Boolean = true,
     onShowFloatingControls: () -> Unit = {},
+    onOpenHome: () -> Unit = {},
 ) {
     val decreaseSpeedDescription = stringResource(R.string.auto_scroll_decrease_speed)
     val increaseSpeedDescription = stringResource(R.string.auto_scroll_increase_speed)
@@ -145,8 +149,28 @@ fun AutoScrollScreen(
             modifier = Modifier.semantics { heading() },
         )
         Text(stringResource(R.string.auto_scroll_description), style = MaterialTheme.typography.bodyLarge)
+        AutoScrollAccessibilityPermission(
+            accessibilityEnabled, disclosureAccepted, onDisclosureAccepted, onOpenAccessibilitySettings,
+        )
         if (showAppBubbleInstructions) {
+            Text(
+                stringResource(R.string.auto_scroll_system_bubble),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.semantics { heading() },
+            )
             Text(stringResource(R.string.auto_scroll_bubble_instructions))
+            Button(
+                onClick = onOpenHome,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("auto_scroll_open_home"),
+            ) {
+                Text(stringResource(R.string.auto_scroll_open_home))
+            }
+            if (!showFloatingControls) {
+                Text(stringResource(R.string.auto_scroll_bubble_unavailable))
+                TextButton(onClick = onShowFloatingControls) {
+                    Text(stringResource(R.string.auto_scroll_use_floating_controls))
+                }
+            }
         }
         if (showFloatingControls) {
             PermissionRow(
@@ -157,9 +181,6 @@ fun AutoScrollScreen(
                 tag = "auto_scroll_overlay_permission",
             )
         }
-        AutoScrollAccessibilityPermission(
-            accessibilityEnabled, disclosureAccepted, onDisclosureAccepted, onOpenAccessibilitySettings,
-        )
         Text(stringResource(R.string.auto_scroll_speed), style = MaterialTheme.typography.titleMedium)
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -193,10 +214,6 @@ fun AutoScrollScreen(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("auto_scroll_show_controls"),
             ) {
                 Text(stringResource(R.string.auto_scroll_show_controls))
-            }
-        } else {
-            TextButton(onClick = onShowFloatingControls) {
-                Text(stringResource(R.string.auto_scroll_use_floating_controls))
             }
         }
         Text(

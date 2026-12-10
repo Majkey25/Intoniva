@@ -1284,16 +1284,16 @@ class TuneItAllFlowTest {
 
         val input = composeRule.onNode(hasSetTextAction())
         input.performTextClearance()
-        input.performTextInput("444.0")
+        input.performTextInput("444.25")
         composeRule.onNodeWithTag("settings_reference_pitch").performScrollTo().performClick()
         composeRule.onNode(hasSetTextAction()).assertDoesNotExist()
         composeRule.onNodeWithTag("settings_reference_pitch").performClick()
         restoration.emulateSavedInstanceStateRestore()
         composeRule.onNodeWithTag("settings_reference_pitch")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
-        input.performScrollTo().assert(hasText("444.0"))
+        input.performScrollTo().assert(hasText("444.25"))
         composeRule.onNodeWithText("Apply").performScrollTo().assertIsEnabled().performClick()
-        assertEquals(444.0, applied?.hertz ?: 0.0, 0.0)
+        assertEquals(444.25, applied?.hertz ?: 0.0, 0.0)
 
         input.performTextClearance()
         input.performTextInput("400.0")
@@ -1307,7 +1307,7 @@ class TuneItAllFlowTest {
         composeRule.onNodeWithText("Confirm value").performScrollTo().performClick()
         assertEquals(420.0, applied?.hertz ?: 0.0, 0.0)
         composeRule.onNodeWithText(context.getString(R.string.reset_440)).performScrollTo().performClick()
-        input.performScrollTo().assert(hasText("440.0"))
+        input.performScrollTo().assert(hasText("440.00"))
         assertEquals(440.0, applied?.hertz ?: 0.0, 0.0)
     }
 
@@ -1405,6 +1405,12 @@ class TuneItAllFlowTest {
             )
         }
         composeRule.onNodeWithText("Active input: Raw").performScrollTo().assertIsDisplayed()
+        composeRule.runOnIdle {
+            currentState = currentState.copy(
+                audioInputCapabilities = currentState.audioInputCapabilities.copy(activeSource = AudioInputSource.AUTO),
+            )
+        }
+        composeRule.onNodeWithText("Active input: Device microphone").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -1776,7 +1782,7 @@ class TuneItAllFlowTest {
             .assertTextEquals("Auto")
             .fetchSemanticsNode().boundsInRoot
         val reference = composeRule.onNodeWithTag("tuner_status_reference")
-            .assertTextEquals("A4 = 440.0 Hz")
+            .assertTextEquals(context.getString(R.string.reference_pitch_value, 440.0))
             .fetchSemanticsNode().boundsInRoot
         val noteBounds = composeRule.onNodeWithTag("detected_note").fetchSemanticsNode().boundsInRoot
         val cents = composeRule.onNodeWithTag("signed_cents").fetchSemanticsNode().boundsInRoot
