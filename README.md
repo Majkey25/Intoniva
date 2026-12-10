@@ -15,7 +15,7 @@ analytics, tracking, onboarding, or network permission.
 
 Intoniva is free on [Google Play](https://play.google.com/store/apps/details?id=com.tuneitall.tuner).
 All features are free. There are no subscriptions or paid feature unlocks.
-Latest source version: `0.3.0-alpha.47`. The Play version can lag behind while
+Latest source version: `0.3.0-alpha.50`. The Play version can lag behind while
 Google reviews an update. See the dated [release record](docs/store/2026-10-31-alpha47-release.md).
 
 ## Download
@@ -167,12 +167,15 @@ are not included.
 ### Hands-free auto-scroll
 
 - Scroll chord sheets in Intoniva or content in other Android apps.
-- Floating Start/Stop and speed controls, a draggable overlay, and a compact
-  hidden-control bubble that can be reopened.
-- Requires user-enabled overlay and Accessibility permissions. No Shizuku or root.
+- On Android 17 launchers with App Bubbles, touch and hold the Auto-scroll
+  icon on the home screen and choose Bubble. Open the app you want to scroll,
+  tap Start in the bubble controls, then collapse the bubble.
+- Floating controls are also available. Start collapses the overlay to the
+  screen edge. Tap the overlay bubble to stop and reopen the controls.
+- Both modes require Accessibility. Floating controls also need overlay permission.
 - The Accessibility service sends swipe gestures only. It cannot retrieve
   window contents and does not read, store or transmit screen text.
-- Stop or close the overlay when finished.
+- Stop scrolling or dismiss the bubble when finished.
 
 ### Appearance, language, privacy and support
 

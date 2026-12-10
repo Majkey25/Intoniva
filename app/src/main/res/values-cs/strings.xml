@@ -72,6 +72,8 @@
     <string name="show_chord_diagrams">Zobrazit hmaty</string>
     <string name="chord_voicing">Hmat pro %1$s</string>
     <string name="chord_diagram_description">Diagram akordu. Pražce od nejnižší struny: %1$s</string>
+    <string name="chord_string_finger">Struna %1$d, prst %2$d.</string>
+    <string name="chord_barre_finger">Barré prstem %1$d přes struny %2$d až %3$d na pražci %4$d.</string>
     <string name="chord_shape_standard_only">Ověřené diagramy jsou dostupné pro kytaru Standard E a ukulele Standard C.</string>
     <string name="chord_diagram_unavailable">Pro tento akord není ověřený diagram.</string>
     <string name="fret_number">Pražec %1$d</string>
@@ -244,7 +246,7 @@
     <string name="percent_value">%1$d%%</string>
     <string name="advanced_audio">Pokročilý zvuk</string>
     <string name="noise_rejection">Potlačení hluku</string>
-    <string name="noise_rejection_help">Vyžaduje, aby nástroj více převyšoval hluk v místnosti.</string>
+    <string name="noise_rejection_help">Vyžaduje, aby nástroj více převyšoval hluk v místnosti. Dostupné při nižší než maximální citlivosti mikrofonu.</string>
     <string name="noise_rejection_value">Potlačení hluku: %1$d%%</string>
     <string name="harmonic_protection">Ochrana před harmonickými tóny</string>
     <string name="harmonic_protection_help">Vyšší hodnota brání skokům o oktávu a subharmonickým skokům.</string>
@@ -323,6 +325,10 @@
     <string name="auto_scroll_permission_ready">Připraveno</string>
     <string name="auto_scroll_permission_required">Vyžadováno</string>
     <string name="auto_scroll_speed">Rychlost posouvání</string>
+    <string name="auto_scroll_speed_level">Rychlost posouvání: %1$d</string>
+    <string name="auto_scroll_bubble_instructions">Na domovské obrazovce podržte ikonu Automatické posouvání a zvolte Bublina.</string>
+    <string name="auto_scroll_bubble_hide_to_start">Sbalte bublinu. Začne se posouvat aplikace pod ní.</string>
+    <string name="auto_scroll_use_floating_controls">Použít plovoucí ovládání</string>
     <string name="auto_scroll_show_controls">Zobrazit plovoucí ovládání</string>
     <string name="auto_scroll_privacy_note">Intoniva pouze provádí gesta přejetí. Obsah obrazovky nečte, neukládá ani neodesílá.</string>
     <string name="auto_scroll_disclosure_title">Jak funguje automatické posouvání</string>

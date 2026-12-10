@@ -39,6 +39,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -279,11 +280,18 @@ private fun ReferencePitchSettings(referencePitch: ReferencePitch, onReferencePi
                 modifier = Modifier.weight(1f),
             ) { Text("+0.1") }
         }
+        val sliderPitch = parsed?.takeIf { inAllowedRange } ?: referencePitch.hertz
+        val pitchLabel = stringResource(R.string.reference_pitch)
+        val pitchValue = stringResource(R.string.reference_pitch_value, sliderPitch)
         Slider(
-            value = (parsed?.takeIf { inAllowedRange } ?: referencePitch.hertz).toFloat(),
+            value = sliderPitch.toFloat(),
             onValueChange = { updateInput(round(it * 10.0) / 10.0) },
             valueRange = ReferencePitch.MIN_HERTZ.toFloat()..ReferencePitch.MAX_HERTZ.toFloat(),
             steps = REFERENCE_SLIDER_STEPS,
+            modifier = Modifier.semantics {
+                contentDescription = pitchLabel
+                stateDescription = pitchValue
+            },
         )
         if (input.isNotBlank() && !inAllowedRange) {
             Text(
@@ -378,24 +386,29 @@ private fun AudioSettings(
     onSettingsChanged: (TunerAudioSettings) -> Unit,
 ) {
     val settings = state.audioSettings
-    val selectedProfile = TunerProfile.entries.firstOrNull { it.settings == settings }
+    val selectedProfile = TunerProfile.entries.firstOrNull {
+        it.settings.copy(inputSource = settings.inputSource) == settings
+    }
+    val applyProfile: (TunerAudioSettings) -> Unit = {
+        onSettingsChanged(it.copy(inputSource = settings.inputSource))
+    }
 
     SettingLabel(stringResource(R.string.tuner_audio), R.drawable.ic_setting_tune, MaterialTheme.typography.titleLarge)
     Text(stringResource(R.string.tuner_profiles_help), style = MaterialTheme.typography.bodyMedium)
     ProfileRow(
         profiles = listOf(TunerProfile.BALANCED, TunerProfile.UNPLUGGED_ELECTRIC),
         selectedProfile = selectedProfile,
-        onSettingsChanged = onSettingsChanged,
+        onSettingsChanged = applyProfile,
     )
     ProfileRow(
         profiles = listOf(TunerProfile.QUIET_ROOM, TunerProfile.NOISY_ROOM),
         selectedProfile = selectedProfile,
-        onSettingsChanged = onSettingsChanged,
+        onSettingsChanged = applyProfile,
     )
     ProfileRow(
         profiles = listOf(TunerProfile.FAST_RESPONSE),
         selectedProfile = selectedProfile,
-        onSettingsChanged = onSettingsChanged,
+        onSettingsChanged = applyProfile,
         showCustom = true,
     )
 
@@ -499,6 +512,7 @@ private fun AdvancedAudioSettings(
         valueText = stringResource(R.string.noise_rejection_value, settings.noiseRejection),
         value = settings.noiseRejection,
         range = 0..100,
+        enabled = settings.sensitivity.value < DetectionSensitivity.MAX_VALUE,
         onValueChanged = { onSettingsChanged(settings.copy(noiseRejection = it)) },
     )
     SettingsSlider(
@@ -581,6 +595,7 @@ private fun SettingsSlider(
     value: Int,
     range: IntRange,
     step: Int = 1,
+    enabled: Boolean = true,
     onValueChanged: (Int) -> Unit,
 ) {
     SettingLabel(label, icon)
@@ -594,6 +609,7 @@ private fun SettingsSlider(
         },
         valueRange = range.first.toFloat()..range.last.toFloat(),
         steps = (range.last - range.first) / step - 1,
+        enabled = enabled,
         modifier = Modifier.semantics { contentDescription = label },
     )
 }

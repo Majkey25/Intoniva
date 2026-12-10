@@ -298,7 +298,7 @@ internal fun ChordTrainer(
         title = { Text(stringResource(R.string.trainer_choose_chord)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                ChordPicker(chords[lessonIndex], notation) { choice ->
+                ChordPicker(chords[lessonIndex], notation, isAvailable = chords::contains) { choice ->
                     val index = chords.indexOf(choice)
                     if (index >= 0) { onStop(); lessonIndex = index }
                 }

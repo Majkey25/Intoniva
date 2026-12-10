@@ -61,8 +61,9 @@ class MetronomeScreenTest {
     }
 
     @Test
-    fun bpmDraftCommitsOnlyAfterImeDone() {
+    fun bpmDraftCommitsOnImeDoneAndBeforeStartingPlayback() {
         var committedBpm = 225
+        var playbackBpm: Int? = null
         compose.setContent {
             TuneItAllTheme(darkTheme = false) {
                 MetronomeScreen(
@@ -70,7 +71,7 @@ class MetronomeScreenTest {
                     phaseProvider = { 0.0 },
                     onBpmChange = { committedBpm = it },
                     onTap = {},
-                    onStart = {},
+                    onStart = { playbackBpm = committedBpm },
                     onStop = {},
                     onOpenSettings = {},
                 )
@@ -83,6 +84,11 @@ class MetronomeScreenTest {
 
         compose.onNodeWithTag("metronome_bpm_input").performImeAction()
         compose.runOnIdle { assertEquals(400, committedBpm) }
+
+        compose.onNodeWithTag("metronome_bpm_input").performTextClearance()
+        compose.onNodeWithTag("metronome_bpm_input").performTextInput("135")
+        compose.onNodeWithTag("metronome_start_stop").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(135, playbackBpm) }
     }
 
     @Test

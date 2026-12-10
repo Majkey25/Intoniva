@@ -73,6 +73,23 @@ class SongAudioDecoderTest {
     }
 
     @Test
+    fun `decoded timestamps preserve forward gaps without padding the original offset or small jitter`() {
+        val clock = DecodedAudioClock()
+        clock.accept(48_000, 0, 2)
+        assertEquals(0, clock.gapBefore(1_000_000L))
+        clock.accept(48_000, 24_000, 2)
+        assertEquals(0, clock.gapBefore(1_501_000L))
+        clock.accept(48_000, 24_000, 2)
+        val gap = clock.gapBefore(3_000_000L)
+        assertEquals(48_000, gap)
+        clock.accept(48_000, gap, 2)
+        clock.accept(48_000, 24_000, 2)
+        assertEquals(2_500L, clock.durationMillis)
+        assertEquals(0, clock.gapBefore(3_499_999L))
+        assertFailsWith<SongDecodeException> { clock.gapBefore(Long.MAX_VALUE) }
+    }
+
+    @Test
     fun `decode progress follows bounded frames and saturates without wrapping`() {
         val clock = DecodedAudioClock()
         assertEquals(0, clock.progress(1_000_000))

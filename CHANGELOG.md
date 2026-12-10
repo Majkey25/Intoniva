@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0-alpha.50, 2026-12-10
+
+* Open Auto-scroll as a system bubble on supported Android 17 launchers. Floating controls follow the app theme and remain available on older Android versions.
+* Reset tuner smoothing between plucks and preserve the microphone source when switching tuner profiles.
+* Start the metronome at the tempo entered in the field. Read chord fingering and barres with a screen reader.
+* Keep song analysis aligned with playback through timestamp gaps and reuse the imported file when switching analysis modes.
+
 ## 0.3.0-alpha.47, 2026-11-01
 
 * Keep General, Tuner and Metronome settings tabs visible while scrolling, with a separate saved position and form state for each section.

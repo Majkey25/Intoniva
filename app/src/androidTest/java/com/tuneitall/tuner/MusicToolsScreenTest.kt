@@ -226,7 +226,7 @@ class MusicToolsScreenTest {
     fun songChordDiagramIsOptionalAndOffByDefault() {
         val ukulele = requireNotNull(TuningCatalog.byId("ukulele-standard"))
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val event = ChordEvent(0L, 4_000L, Chord(0, ChordQuality.MAJOR), 0.9)
+        val event = ChordEvent(0L, 4_000L, Chord(5, ChordQuality.MAJOR), 0.9)
         val state = ChordUiState(
             tab = ChordTab.SONG,
             selectedTuningId = ukulele.id,
@@ -266,7 +266,16 @@ class MusicToolsScreenTest {
         ).assertIsDisplayed().assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.ContentDescription,
-                listOf(context.getString(R.string.chord_diagram_description, "x, 3, 2, 0, 1, 0")),
+                listOf(listOf(
+                    context.getString(R.string.chord_diagram_description, "1, 3, 3, 2, 1, 1"),
+                    context.getString(R.string.chord_string_finger, 6, 1),
+                    context.getString(R.string.chord_string_finger, 5, 3),
+                    context.getString(R.string.chord_string_finger, 4, 4),
+                    context.getString(R.string.chord_string_finger, 3, 2),
+                    context.getString(R.string.chord_string_finger, 2, 1),
+                    context.getString(R.string.chord_string_finger, 1, 1),
+                    context.getString(R.string.chord_barre_finger, 1, 6, 1, 1),
+                ).joinToString(" ")),
             ),
         )
     }
@@ -463,14 +472,14 @@ class MusicToolsScreenTest {
                 confidence = 0.9,
             )
         }
-        val state = ChordUiState(
+        var state by mutableStateOf(ChordUiState(
             tab = ChordTab.SONG,
             fileName = "test.wav",
             events = events,
             prepared = true,
             durationMillis = 20_000L,
             positionMillis = 18_500L,
-        )
+        ))
         compose.setContent {
             TuneItAllTheme {
                 ChordsScreen(
@@ -493,6 +502,9 @@ class MusicToolsScreenTest {
         // Reveal the timeline vertically without moving its horizontal position.
         compose.onNodeWithTag("chord_timeline").performScrollTo()
         compose.onNodeWithTag("song_chord_18").assertIsDisplayed()
+        compose.runOnIdle { state = state.copy(prepared = false) }
+        compose.onNodeWithTag("song_chord_18").assertIsNotEnabled()
+        compose.onNodeWithTag("song_seek").assertIsNotEnabled()
     }
 
     @Test

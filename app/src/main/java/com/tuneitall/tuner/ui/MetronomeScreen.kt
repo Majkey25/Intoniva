@@ -112,6 +112,7 @@ fun MetronomeScreen(
     var showTempoSong by rememberSaveable { mutableStateOf(false) }
     val tempoSectionState = stringResource(if (showTempoSong) R.string.section_expanded else R.string.section_collapsed)
     val scrollState = rememberScrollState()
+    val focusManager = LocalFocusManager.current
     val songLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(onLoadTempoSong)
     }
@@ -128,7 +129,10 @@ fun MetronomeScreen(
         Header(onOpenSettings)
         BpmControl(state, onBpmChange)
         PhysicalMetronome(state.playing, phaseProvider)
-        PlaybackControls(state, onTap, onStart, onStop)
+        PlaybackControls(state, onTap, onStart = {
+            focusManager.clearFocus()
+            onStart()
+        }, onStop = onStop)
         RhythmSummary(state, onClick = { showQuickSettings = true })
         OutlinedButton(
             onClick = { showTempoSong = !showTempoSong },

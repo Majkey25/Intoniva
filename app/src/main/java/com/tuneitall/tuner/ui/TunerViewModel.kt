@@ -135,7 +135,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
     private val detector = YinPitchDetector()
     private val noiseFloor = AdaptiveNoiseFloor()
     private val pitchTracker = PitchTracker()
-    private val engine = TunerEngine()
+    private val engine = TunerEngine(SystemClock::elapsedRealtime)
     private val tonePlayer = ReferenceTonePlayer()
     private val confirmationPlayer = ConfirmationChimePlayer()
     private val confirmationTracker = InTuneConfirmationTracker()

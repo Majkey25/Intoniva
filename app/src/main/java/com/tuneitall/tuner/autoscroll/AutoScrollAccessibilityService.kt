@@ -2,9 +2,11 @@ package com.tuneitall.tuner.autoscroll
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.app.KeyguardManager
 import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityEvent
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,11 +16,14 @@ import kotlinx.coroutines.flow.asStateFlow
 data class AutoScrollState(
     val running: Boolean = false,
     val speed: Int? = null,
+    val bubbleTaskId: Int? = null,
 )
 
 class AutoScrollAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var running = false
+    private var bubbleTaskId: Int? = null
+    private var bubblePaused = false
     private var runGeneration = 0L
     private var speedLevel = AutoScrollSpeed.DEFAULT_LEVEL
     private val nextBatch = Runnable(::dispatchNextBatch)
@@ -39,8 +44,13 @@ class AutoScrollAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    fun start(speed: Int): Boolean {
+    fun start(speed: Int): Boolean = startRun(speed, taskId = null)
+
+    fun startFromBubble(speed: Int, taskId: Int): Boolean = startRun(speed, taskId)
+
+    private fun startRun(speed: Int, taskId: Int?): Boolean {
         stop()
+        bubbleTaskId = taskId
         speedLevel = AutoScrollSpeed.clamp(speed)
         running = true
         publishState()
@@ -50,15 +60,38 @@ class AutoScrollAccessibilityService : AccessibilityService() {
     fun stop() {
         runGeneration++
         running = false
+        bubbleTaskId = null
+        bubblePaused = false
         handler.removeCallbacks(nextBatch)
         publishState()
     }
 
-    fun isRunning(): Boolean = running
+    fun stopOverlay() {
+        if (bubbleTaskId == null) stop()
+    }
+
+    fun stopBubble(taskId: Int) {
+        if (bubbleTaskId == taskId) stop()
+    }
+
+    fun pauseBubble(taskId: Int) {
+        if (bubbleTaskId != taskId) return
+        bubblePaused = true
+        runGeneration++
+        handler.removeCallbacks(nextBatch)
+    }
+
+    fun resumeBubble(taskId: Int) {
+        if (bubbleTaskId != taskId || !bubblePaused) return
+        bubblePaused = false
+        dispatchNextBatch()
+    }
 
     private fun dispatchNextBatch(): Boolean {
-        if (!running) return false
-        if (!AutoScrollPermissionState.canDrawOverlays(this)) {
+        if (!running || bubblePaused) return false
+        val screenAvailable = getSystemService(PowerManager::class.java).isInteractive &&
+            !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        if (!screenAvailable || (bubbleTaskId == null && !AutoScrollPermissionState.canDrawOverlays(this))) {
             stop()
             return false
         }
@@ -99,7 +132,7 @@ class AutoScrollAccessibilityService : AccessibilityService() {
     }
 
     private fun publishState() {
-        if (instance === this) mutableState.value = AutoScrollState(running, speedLevel)
+        if (instance === this) mutableState.value = AutoScrollState(running, speedLevel, bubbleTaskId)
     }
 
     companion object {

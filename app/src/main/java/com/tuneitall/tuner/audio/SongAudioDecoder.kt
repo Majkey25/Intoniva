@@ -63,15 +63,16 @@ class SongAudioDecoder(context: Context) {
         onProgress: (Int) -> Unit = {},
         onDisplayName: (String) -> Unit = {},
         retainSource: Boolean = false,
+        retainedFile: File? = null,
     ): SongAnalysisResult = SongImportSession(isCancelled).use { session ->
         session.check()
-        onDisplayName(audioDisplayName(applicationContext, uri, session))
+        if (retainedFile == null) onDisplayName(audioDisplayName(applicationContext, uri, session))
         val cancelled = { session.check(); false }
         var sourceFile: File? = null
         var completed = false
         try {
             var extractor: StreamingHarmonicFeatureExtractor? = null
-            val durationMillis = decode(uri, session, onProgress, retainSource = { file ->
+            val durationMillis = decode(uri, session, onProgress, retainedFile = retainedFile, retainSource = { file ->
                 if (retainSource) sourceFile = file
                 retainSource
             }) { sampleRate, channels, samples ->
@@ -121,6 +122,7 @@ class SongAudioDecoder(context: Context) {
         uri: Uri,
         session: SongImportSession,
         onProgress: (Int) -> Unit,
+        retainedFile: File? = null,
         retainSource: (File) -> Boolean = { false },
         onSamples: (Int, Int, FloatArray) -> Unit,
     ): Long {
@@ -129,50 +131,13 @@ class SongAudioDecoder(context: Context) {
         var source: File? = null
         var sourceRetained = false
         try {
-            val staged = File.createTempFile("song-import-", ".audio", applicationContext.cacheDir)
-            source = staged
-            val descriptor = applicationContext.contentResolver.openAssetFileDescriptor(uri, "r", session.signal)
-                ?: throw SongDecodeException(SongDecodeError.DECODE_FAILED)
-            descriptor.use {
-                session.attach(descriptor)
-                session.budget.sourceSize(descriptor.declaredLength)
-                val fd = descriptor.fileDescriptor
-                val poll = StructPollfd().apply { this.fd = fd; events = OsConstants.POLLIN.toShort() }
-                val polls = arrayOf(poll)
-                descriptor.createInputStream().use { input ->
-                    staged.outputStream().use { output ->
-                        val buffer = ByteArray(65_536)
-                        var total = 0L
-                        while (true) {
-                            session.check()
-                            if (descriptor.declaredLength >= 0 && total >= descriptor.declaredLength) break
-                            val ready = Os.poll(polls, 100)
-                            session.check()
-                            if (ready == 0) continue
-                            if (poll.revents.toInt() and (OsConstants.POLLERR or OsConstants.POLLNVAL) != 0) {
-                                throw SongDecodeException(SongDecodeError.DECODE_FAILED)
-                            }
-                            val count = try {
-                                input.read(buffer)
-                            } catch (error: IOException) {
-                                if ((error.cause as? ErrnoException)?.errno == OsConstants.EAGAIN) 0 else throw error
-                            }
-                            if (count < 0) {
-                                if (descriptor.declaredLength >= 0 && total < descriptor.declaredLength) {
-                                    throw SongDecodeException(SongDecodeError.DECODE_FAILED)
-                                }
-                                break
-                            }
-                            if (count == 0) continue
-                            total += count
-                            session.budget.sourceSize(total)
-                            output.write(buffer, 0, count)
-                        }
-                    }
-                }
+            val inputFile = retainedFile ?: File.createTempFile("song-import-", ".audio", applicationContext.cacheDir).also {
+                source = it
+                stageSource(uri, session, it)
             }
+            session.budget.sourceSize(inputFile.length())
             session.check()
-            extractor.setDataSource(staged.absolutePath)
+            extractor.setDataSource(inputFile.absolutePath)
             session.check()
             val trackIndex = (0 until extractor.trackCount).firstOrNull { index ->
                 extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
@@ -198,6 +163,7 @@ class SongAudioDecoder(context: Context) {
 
             val bufferInfo = MediaCodec.BufferInfo()
             var inputEnded = false
+            var inputTimeOriginUs: Long? = null
             var outputEnded = false
             var outputFormat = inputFormat
             var lastProgress = -1
@@ -214,8 +180,12 @@ class SongAudioDecoder(context: Context) {
                             codec.queueInputBuffer(inputIndex, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             inputEnded = true
                         } else {
-                            session.budget.packet(size, extractor.sampleTime)
-                            codec.queueInputBuffer(inputIndex, 0, size, extractor.sampleTime, extractor.sampleFlags)
+                            val sourceTimeUs = extractor.sampleTime
+                            // Some extractors report negative timestamps for AAC priming packets.
+                            val originUs = inputTimeOriginUs ?: minOf(sourceTimeUs, 0L).also { inputTimeOriginUs = it }
+                            val timestampUs = Math.subtractExact(sourceTimeUs, originUs)
+                            session.budget.packet(size, timestampUs)
+                            codec.queueInputBuffer(inputIndex, 0, size, timestampUs, extractor.sampleFlags)
                             extractor.advance()
                         }
                     }
@@ -247,6 +217,18 @@ class SongAudioDecoder(context: Context) {
                             )
                             decodedClock.accept(sampleRate, 0, channels)
                             val samples = decodePcmSamples(pcm, channels, encoding)
+                            var gap = decodedClock.gapBefore(bufferInfo.presentationTimeUs)
+                            if (gap > 0) {
+                                decodedClock.accept(sampleRate, gap, channels)
+                                val chunkFrames = minOf(gap, 4_096)
+                                val silence = FloatArray(chunkFrames * channels)
+                                while (gap > 0) {
+                                    session.check()
+                                    val count = minOf(gap, chunkFrames)
+                                    onSamples(sampleRate, channels, if (count == chunkFrames) silence else silence.copyOf(count * channels))
+                                    gap -= count
+                                }
+                            }
                             decodedClock.accept(sampleRate, samples.size / channels, channels)
                             onSamples(sampleRate, channels, samples)
                             producedOutput = true
@@ -266,7 +248,7 @@ class SongAudioDecoder(context: Context) {
             }
             session.check()
             onProgress(90)
-            sourceRetained = retainSource(staged)
+            sourceRetained = source?.let(retainSource) ?: false
             return decodedClock.durationMillis
         } catch (error: CancellationException) {
             throw error
@@ -285,6 +267,49 @@ class SongAudioDecoder(context: Context) {
         }
     }
 
+    private fun stageSource(uri: Uri, session: SongImportSession, staged: File) {
+        val descriptor = applicationContext.contentResolver.openAssetFileDescriptor(uri, "r", session.signal)
+            ?: throw SongDecodeException(SongDecodeError.DECODE_FAILED)
+        descriptor.use {
+            session.attach(descriptor)
+            session.budget.sourceSize(descriptor.declaredLength)
+            val fd = descriptor.fileDescriptor
+            val poll = StructPollfd().apply { this.fd = fd; events = OsConstants.POLLIN.toShort() }
+            val polls = arrayOf(poll)
+            descriptor.createInputStream().use { input ->
+                staged.outputStream().use { output ->
+                    val buffer = ByteArray(65_536)
+                    var total = 0L
+                    while (true) {
+                        session.check()
+                        if (descriptor.declaredLength >= 0 && total >= descriptor.declaredLength) break
+                        val ready = Os.poll(polls, 100)
+                        session.check()
+                        if (ready == 0) continue
+                        if (poll.revents.toInt() and (OsConstants.POLLERR or OsConstants.POLLNVAL) != 0) {
+                            throw SongDecodeException(SongDecodeError.DECODE_FAILED)
+                        }
+                        val count = try {
+                            input.read(buffer)
+                        } catch (error: IOException) {
+                            if ((error.cause as? ErrnoException)?.errno == OsConstants.EAGAIN) 0 else throw error
+                        }
+                        if (count < 0) {
+                            if (descriptor.declaredLength >= 0 && total < descriptor.declaredLength) {
+                                throw SongDecodeException(SongDecodeError.DECODE_FAILED)
+                            }
+                            break
+                        }
+                        if (count == 0) continue
+                        total += count
+                        session.budget.sourceSize(total)
+                        output.write(buffer, 0, count)
+                    }
+                }
+            }
+        }
+    }
+
     private companion object {
         val cacheLock = Any()
         var cachePrepared = false
@@ -295,12 +320,24 @@ internal class DecodedAudioClock {
     private var sampleRate = 0
     private var channelCount = 0
     private var sampleCount = 0L
+    private var startTimeUs: Long? = null
 
     val durationMillis: Long
         get() = if (sampleRate == 0) 0L else sampleCount * MILLIS_PER_SECOND / sampleRate
 
     fun progress(durationMicros: Long): Int =
         if (durationMicros > 0L) (durationMillis * 90_000L / durationMicros).coerceIn(0L, 89L).toInt() else 0
+
+    fun gapBefore(presentationTimeUs: Long): Int {
+        val origin = startTimeUs ?: presentationTimeUs.also { startTimeUs = it }
+        if (presentationTimeUs <= origin) return 0
+        val elapsedUs = presentationTimeUs - origin
+        if (elapsedUs !in 0L..MAX_DURATION_MICROS) throw SongDecodeException(SongDecodeError.TOO_LONG)
+        val currentFrame = (elapsedUs * sampleRate + 500_000L) / 1_000_000L
+        val gapFrames = currentFrame - sampleCount
+        // Ignore small timestamp jitter in otherwise contiguous audio.
+        return if (gapFrames > sampleRate / 500) gapFrames.toInt() else 0
+    }
 
     fun accept(rate: Int, count: Int, channels: Int) {
         if (rate !in 8_000..192_000 || channels !in 1..8 || count < 0 ||

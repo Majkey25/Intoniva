@@ -91,10 +91,11 @@ class QualityRegressionTest {
     fun temporaryMicrophoneDenialCanBeRetried() {
         var retried = false
         val viewModel = TunerViewModel(ApplicationProvider.getApplicationContext())
+        val state = viewModel.uiState.value
         composeRule.setContent {
             TuneItAllTheme {
                 TunerScreen(
-                    state = viewModel.uiState.value.copy(
+                    state = state.copy(
                         microphoneGranted = false,
                         microphonePermanentlyDenied = false,
                     ),
@@ -213,12 +214,13 @@ class QualityRegressionTest {
     @Test
     fun tuningChooserHintMeetsTextContrastInLightTheme() {
         val viewModel = TunerViewModel(ApplicationProvider.getApplicationContext())
+        val state = viewModel.uiState.value
         var background = Color.Unspecified
         composeRule.setContent {
             TuneItAllTheme(darkTheme = false) {
                 background = MaterialTheme.colorScheme.background
                 TunerScreen(
-                    state = viewModel.uiState.value,
+                    state = state,
                     onModeSelected = {}, onStringSelected = {}, onToggleFavorite = {},
                     onOpenLibrary = {}, onOpenSettings = {}, onOpenApplicationSettings = {},
                 )

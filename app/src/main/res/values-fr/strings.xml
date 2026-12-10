@@ -70,6 +70,8 @@
     <string name="show_chord_diagrams">Afficher les diagrammes d’accords</string>
     <string name="chord_voicing">Position pour %1$s</string>
     <string name="chord_diagram_description">Diagramme d’accord. Frettes de la corde grave à la corde aiguë : %1$s</string>
+    <string name="chord_string_finger">Corde %1$d, doigt %2$d.</string>
+    <string name="chord_barre_finger">Barré avec le doigt %1$d, de la corde %2$d à la corde %3$d, case %4$d.</string>
     <string name="chord_shape_standard_only">Des diagrammes fiables sont disponibles pour la guitare en Standard E et le ukulélé en Standard C.</string>
     <string name="chord_diagram_unavailable">Aucun diagramme vérifié pour cet accord.</string>
     <string name="fret_number">Frette %1$d</string>
@@ -240,7 +242,7 @@
     <string name="percent_value">%1$d%%</string>
     <string name="advanced_audio">Audio avancé</string>
     <string name="noise_rejection">Rejet du bruit</string>
-    <string name="noise_rejection_help">L’instrument doit davantage dépasser le bruit ambiant.</string>
+    <string name="noise_rejection_help">L’instrument doit davantage dépasser le bruit ambiant. Disponible sous la sensibilité maximale du microphone.</string>
     <string name="noise_rejection_value">Rejet du bruit : %1$d%%</string>
     <string name="harmonic_protection">Protection harmonique</string>
     <string name="harmonic_protection_help">Une valeur élevée résiste aux sauts d’octave et de sous-harmoniques.</string>
@@ -318,6 +320,10 @@
     <string name="auto_scroll_permission_ready">Prêt</string>
     <string name="auto_scroll_permission_required">Requis</string>
     <string name="auto_scroll_speed">Vitesse de défilement</string>
+    <string name="auto_scroll_speed_level">Vitesse de défilement : %1$d</string>
+    <string name="auto_scroll_bubble_instructions">Sur l’écran d’accueil, appuyez longuement sur Défilement automatique, puis touchez Bulle.</string>
+    <string name="auto_scroll_bubble_hide_to_start">Réduisez la bulle pour faire défiler l’application située derrière.</string>
+    <string name="auto_scroll_use_floating_controls">Utiliser les commandes flottantes</string>
     <string name="auto_scroll_show_controls">Afficher les commandes flottantes</string>
     <string name="auto_scroll_privacy_note">Intoniva effectue uniquement des gestes de balayage. Le contenu de l’écran n’est ni lu, ni stocké, ni envoyé.</string>
     <string name="auto_scroll_disclosure_title">Fonctionnement du défilement automatique</string>

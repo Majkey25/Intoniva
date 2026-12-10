@@ -207,6 +207,11 @@ class TrainerPracticeScreenTest {
             val indices = played.map { it.rootPitchClass * instructionalChordQualities.size + instructionalChordQualities.indexOf(it.quality) }
             assertTrue(indices.zipWithNext().any { (a, b) -> b != (a + 1) % 168 })
         }
+        compose.onNodeWithTag("trainer_choose_chord").performScrollTo().performClick()
+        compose.onNodeWithTag("chord_quality_major").performScrollTo().performClick()
+        compose.onNodeWithTag("chord_root_4").performScrollTo().performClick()
+        compose.onNodeWithTag("chord_quality_minor_add_ninth").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("chord_quality_minor").performScrollTo().assertIsEnabled().performClick()
     }
 
     @Test

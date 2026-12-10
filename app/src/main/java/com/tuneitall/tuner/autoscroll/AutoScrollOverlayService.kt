@@ -7,8 +7,10 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Point
+import android.graphics.drawable.GradientDrawable
 import android.os.IBinder
 import android.view.ContextThemeWrapper
 import android.view.Gravity
@@ -18,11 +20,17 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import androidx.compose.material3.ColorScheme
+import androidx.compose.ui.graphics.toArgb
 import com.tuneitall.tuner.MainActivity
 import com.tuneitall.tuner.R
+import com.tuneitall.tuner.storage.UserPreferences
+import com.tuneitall.tuner.ui.theme.appearanceColorScheme
+import com.tuneitall.tuner.ui.theme.resolveDarkTheme
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -93,10 +101,12 @@ class AutoScrollOverlayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun showPanel() {
+        AutoScrollAccessibilityService.instance?.stopOverlay()
         remove(bubble)
         bubble = null
         if (panel == null) panel = inflate(R.layout.auto_scroll_overlay).also(::bindPanel)
         val view = panel ?: return
+        stylePanel(view)
         val params = panelParams ?: panelLayoutParams().also { panelParams = it }
         params.x = AutoScrollOverlayPositioning.clampX(
             lastPanelX ?: params.x,
@@ -113,6 +123,8 @@ class AutoScrollOverlayService : Service() {
         if (!view.isAttachedToWindow) {
             if (!add(view, params)) return
             animateIn(view)
+        } else if (!update(view, params)) {
+            return
         }
         render()
     }
@@ -125,10 +137,7 @@ class AutoScrollOverlayService : Service() {
         view.findViewById<Button>(R.id.autoScrollPlus).setOnClickListener {
             updateSpeed(AutoScrollSpeed.stepUp(speed))
         }
-        view.findViewById<Button>(R.id.autoScrollStartStop).setOnClickListener {
-            if (AutoScrollAccessibilityService.instance?.isRunning() == true) stopScrolling() else startScrolling()
-            render()
-        }
+        view.findViewById<Button>(R.id.autoScrollStartStop).setOnClickListener { startScrolling() }
         view.findViewById<Button>(R.id.autoScrollHide).setOnClickListener { collapseToBubble() }
         view.findViewById<Button>(R.id.autoScrollClose).setOnClickListener { shutdown() }
     }
@@ -139,16 +148,21 @@ class AutoScrollOverlayService : Service() {
             return
         }
         val service = AutoScrollAccessibilityService.instance
-        if (service == null || !service.start(speed)) {
+        if (!collapseToBubble()) return
+        if (service?.start(speed) != true) {
+            showPanel()
             Toast.makeText(this, R.string.auto_scroll_start_failed, Toast.LENGTH_LONG).show()
         }
         render()
     }
 
     private fun stopScrolling() {
-        AutoScrollAccessibilityService.instance?.stop()
+        AutoScrollAccessibilityService.instance?.stopOverlay()
         render()
     }
+
+    private fun isOverlayScrolling(): Boolean =
+        AutoScrollAccessibilityService.state.value.let { it.running && it.bubbleTaskId == null }
 
     private fun updateSpeed(next: Int) {
         speed = AutoScrollSpeed.clamp(next)
@@ -158,34 +172,59 @@ class AutoScrollOverlayService : Service() {
     }
 
     private fun render() {
-        val view = panel ?: return
-        val running = AutoScrollAccessibilityService.state.value.running
-        view.findViewById<TextView>(R.id.autoScrollSpeed).text = speed.toString()
-        view.findViewById<TextView>(R.id.autoScrollStatus).setText(
-            if (running) R.string.auto_scroll_running else R.string.auto_scroll_ready,
+        val running = isOverlayScrolling()
+        bubble?.contentDescription = getString(
+            if (running) R.string.auto_scroll_stop else R.string.auto_scroll_open_controls,
         )
+        panel?.findViewById<TextView>(R.id.autoScrollSpeed)?.text = speed.toString()
+    }
+
+    private fun overlayColors(): ColorScheme {
+        val settings = UserPreferences(this)
+        val systemDark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        return appearanceColorScheme(settings.appearance, resolveDarkTheme(settings.themeMode, systemDark), this)
+    }
+
+    private fun stylePanel(view: View) {
+        val colors = overlayColors()
+        (view.background.mutate() as GradientDrawable).apply {
+            setColor(colors.surface.toArgb())
+            setStroke(dp(1), colors.primary.toArgb())
+        }
+        view.findViewById<TextView>(R.id.autoScrollDragHandle).setTextColor(colors.onSurface.toArgb())
+        view.findViewById<TextView>(R.id.autoScrollStatus).setTextColor(colors.onSurface.toArgb())
+        view.findViewById<TextView>(R.id.autoScrollSpeed).setTextColor(colors.onSurface.toArgb())
+        for (id in listOf(R.id.autoScrollMinus, R.id.autoScrollPlus, R.id.autoScrollHide, R.id.autoScrollClose)) {
+            view.findViewById<Button>(id).apply {
+                backgroundTintList = ColorStateList.valueOf(colors.surfaceContainerHigh.toArgb())
+                setTextColor(colors.onSurface.toArgb())
+            }
+        }
         view.findViewById<Button>(R.id.autoScrollStartStop).apply {
-            setText(if (running) R.string.auto_scroll_stop else R.string.auto_scroll_start)
-            backgroundTintList = ColorStateList.valueOf(
-                getColor(if (running) R.color.auto_scroll_surface else R.color.auto_scroll_green),
-            )
-            setTextColor(getColor(if (running) R.color.auto_scroll_text else R.color.auto_scroll_on_green))
+            backgroundTintList = ColorStateList.valueOf(colors.primary.toArgb())
+            setTextColor(colors.onPrimary.toArgb())
         }
     }
 
-    private fun collapseToBubble() {
-        val params = panelParams ?: return
-        val view = panel ?: return
+    private fun collapseToBubble(): Boolean {
+        val params = panelParams ?: return false
+        val view = panel ?: return false
         lastPanelX = params.x
         lastPanelY = params.y
         remove(view)
         if (bubble == null) {
             bubble = inflate(R.layout.auto_scroll_bubble).apply {
+                val colors = overlayColors()
+                (background.mutate() as GradientDrawable).apply {
+                    setColor(colors.primary.toArgb())
+                    setStroke(dp(1), colors.surface.toArgb())
+                }
+                findViewById<ImageView>(R.id.autoScrollBubbleIcon).setColorFilter(colors.onPrimary.toArgb())
                 setOnClickListener { showPanel() }
                 setOnTouchListener(dragListener(isBubble = true))
             }
         }
-        val target = bubble ?: return
+        val target = bubble ?: return false
         val bubbleLayout = bubbleParams ?: bubbleLayoutParams().also { bubbleParams = it }
         bubbleLayout.x = AutoScrollOverlayPositioning.snapBubbleToEdge(
             params.x,
@@ -199,9 +238,11 @@ class AutoScrollOverlayService : Service() {
             dp(OVERLAY_MARGIN_DP),
         )
         if (!target.isAttachedToWindow) {
-            if (!add(target, bubbleLayout)) return
+            if (!add(target, bubbleLayout)) return false
             animateIn(target)
         }
+        render()
+        return true
     }
 
     private fun dragListener(isBubble: Boolean): View.OnTouchListener {

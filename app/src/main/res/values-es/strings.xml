@@ -70,6 +70,8 @@
     <string name="show_chord_diagrams">Mostrar diagramas de acordes</string>
     <string name="chord_voicing">Posición para %1$s</string>
     <string name="chord_diagram_description">Diagrama de acorde. Trastes desde la cuerda grave a la aguda: %1$s</string>
+    <string name="chord_string_finger">Cuerda %1$d, dedo %2$d.</string>
+    <string name="chord_barre_finger">Cejilla con el dedo %1$d de la cuerda %2$d a la %3$d en el traste %4$d.</string>
     <string name="chord_shape_standard_only">Hay diagramas fiables para guitarra en Standard E y ukelele en Standard C.</string>
     <string name="chord_diagram_unavailable">No hay un diagrama verificado para este acorde.</string>
     <string name="fret_number">Traste %1$d</string>
@@ -240,7 +242,7 @@
     <string name="percent_value">%1$d%%</string>
     <string name="advanced_audio">Audio avanzado</string>
     <string name="noise_rejection">Rechazo de ruido</string>
-    <string name="noise_rejection_help">El instrumento debe destacar más sobre el ruido ambiente.</string>
+    <string name="noise_rejection_help">El instrumento debe destacar más sobre el ruido ambiente. Disponible con una sensibilidad del micrófono inferior a la máxima.</string>
     <string name="noise_rejection_value">Rechazo de ruido: %1$d%%</string>
     <string name="harmonic_protection">Protección armónica</string>
     <string name="harmonic_protection_help">Los valores altos evitan saltos de octava y subarmónicos.</string>
@@ -318,6 +320,10 @@
     <string name="auto_scroll_permission_ready">Listo</string>
     <string name="auto_scroll_permission_required">Obligatorio</string>
     <string name="auto_scroll_speed">Velocidad de desplazamiento</string>
+    <string name="auto_scroll_speed_level">Velocidad de desplazamiento: %1$d</string>
+    <string name="auto_scroll_bubble_instructions">En la pantalla de inicio, mantén pulsado Desplazamiento automático y toca Burbuja.</string>
+    <string name="auto_scroll_bubble_hide_to_start">Contrae la burbuja para empezar a desplazar la aplicación que está detrás.</string>
+    <string name="auto_scroll_use_floating_controls">Usar controles flotantes</string>
     <string name="auto_scroll_show_controls">Mostrar controles flotantes</string>
     <string name="auto_scroll_privacy_note">Intoniva solo realiza gestos de deslizamiento. No lee, guarda ni envía el contenido de la pantalla.</string>
     <string name="auto_scroll_disclosure_title">Cómo funciona el desplazamiento automático</string>

@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +60,8 @@ fun AutoScrollRoute() {
     val scrollState by AutoScrollAccessibilityService.state.collectAsStateWithLifecycle()
     val speed = scrollState.speed ?: preferences.speed
     var disclosureAccepted by remember { mutableStateOf(preferences.disclosureAccepted) }
+    val appBubbles = context.resources.getBoolean(R.bool.auto_scroll_app_bubbles)
+    var showFloatingControls by rememberSaveable { mutableStateOf(!appBubbles) }
 
     LifecycleResumeEffect(context) {
         overlayAllowed = AutoScrollPermissionState.canDrawOverlays(context)
@@ -103,6 +106,9 @@ fun AutoScrollRoute() {
                 Toast.makeText(context, R.string.auto_scroll_start_failed, Toast.LENGTH_LONG).show()
             }
         },
+        showAppBubbleInstructions = appBubbles,
+        showFloatingControls = showFloatingControls,
+        onShowFloatingControls = { showFloatingControls = true },
     )
 }
 
@@ -117,41 +123,12 @@ fun AutoScrollScreen(
     onOpenAccessibilitySettings: () -> Unit,
     onDisclosureAccepted: () -> Unit = {},
     onShowControls: () -> Unit,
+    showAppBubbleInstructions: Boolean = false,
+    showFloatingControls: Boolean = true,
+    onShowFloatingControls: () -> Unit = {},
 ) {
-    var showDisclosure by remember { mutableStateOf(false) }
     val decreaseSpeedDescription = stringResource(R.string.auto_scroll_decrease_speed)
     val increaseSpeedDescription = stringResource(R.string.auto_scroll_increase_speed)
-    val speedDescription = stringResource(R.string.auto_scroll_speed)
-    if (showDisclosure) {
-        AlertDialog(
-            onDismissRequest = { showDisclosure = false },
-            title = { Text(stringResource(R.string.auto_scroll_disclosure_title)) },
-            text = { Text(stringResource(R.string.auto_scroll_disclosure_body)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onDisclosureAccepted()
-                        showDisclosure = false
-                        onOpenAccessibilitySettings()
-                    },
-                    modifier = Modifier.testTag("auto_scroll_disclosure_continue"),
-                    colors = dialogTextButtonColors(),
-                ) {
-                    Text(stringResource(R.string.auto_scroll_disclosure_continue))
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = { showDisclosure = false },
-                    modifier = Modifier.testTag("auto_scroll_disclosure_cancel"),
-                    colors = dialogTextButtonColors(),
-                ) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
-            modifier = Modifier.testTag("auto_scroll_disclosure"),
-        )
-    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -168,22 +145,20 @@ fun AutoScrollScreen(
             modifier = Modifier.semantics { heading() },
         )
         Text(stringResource(R.string.auto_scroll_description), style = MaterialTheme.typography.bodyLarge)
-        PermissionRow(
-            title = stringResource(R.string.auto_scroll_overlay_permission),
-            granted = overlayAllowed,
-            action = stringResource(R.string.auto_scroll_allow_overlay),
-            onClick = onOpenOverlaySettings,
-            tag = "auto_scroll_overlay_permission",
-        )
-        PermissionRow(
-            title = stringResource(R.string.auto_scroll_accessibility_permission),
-            granted = accessibilityEnabled,
-            action = stringResource(R.string.auto_scroll_enable_accessibility),
-            onClick = {
-                if (disclosureAccepted) onOpenAccessibilitySettings() else showDisclosure = true
-            },
-            tag = "auto_scroll_accessibility_permission",
-            actionTag = "auto_scroll_accessibility_action",
+        if (showAppBubbleInstructions) {
+            Text(stringResource(R.string.auto_scroll_bubble_instructions))
+        }
+        if (showFloatingControls) {
+            PermissionRow(
+                title = stringResource(R.string.auto_scroll_overlay_permission),
+                granted = overlayAllowed,
+                action = stringResource(R.string.auto_scroll_allow_overlay),
+                onClick = onOpenOverlaySettings,
+                tag = "auto_scroll_overlay_permission",
+            )
+        }
+        AutoScrollAccessibilityPermission(
+            accessibilityEnabled, disclosureAccepted, onDisclosureAccepted, onOpenAccessibilitySettings,
         )
         Text(stringResource(R.string.auto_scroll_speed), style = MaterialTheme.typography.titleMedium)
         Row(
@@ -210,22 +185,19 @@ fun AutoScrollScreen(
                 },
             ) { Text("+") }
         }
-        Slider(
-            value = AutoScrollSpeed.clamp(speed).toFloat(),
-            onValueChange = { onSpeedChanged(it.roundToInt()) },
-            valueRange = AutoScrollSpeed.MIN_LEVEL.toFloat()..AutoScrollSpeed.MAX_LEVEL.toFloat(),
-            steps = AutoScrollSpeed.MAX_LEVEL - AutoScrollSpeed.MIN_LEVEL - 1,
-            modifier = Modifier.fillMaxWidth().testTag("auto_scroll_speed_slider").semantics {
-                contentDescription = speedDescription
-                stateDescription = AutoScrollSpeed.clamp(speed).toString()
-            },
-        )
-        Button(
-            onClick = onShowControls,
-            enabled = overlayAllowed && accessibilityEnabled,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("auto_scroll_show_controls"),
-        ) {
-            Text(stringResource(R.string.auto_scroll_show_controls))
+        AutoScrollSpeedSlider(speed, onSpeedChanged)
+        if (showFloatingControls) {
+            Button(
+                onClick = onShowControls,
+                enabled = overlayAllowed && accessibilityEnabled,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("auto_scroll_show_controls"),
+            ) {
+                Text(stringResource(R.string.auto_scroll_show_controls))
+            }
+        } else {
+            TextButton(onClick = onShowFloatingControls) {
+                Text(stringResource(R.string.auto_scroll_use_floating_controls))
+            }
         }
         Text(
             stringResource(R.string.auto_scroll_privacy_note),
@@ -233,6 +205,134 @@ fun AutoScrollScreen(
             color = mutedBackgroundColor(),
         )
     }
+}
+
+@Composable
+internal fun AutoScrollBubbleControls(
+    taskId: Int,
+    inFloatingWindow: Boolean,
+    startWhenHidden: Boolean,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+) {
+    val context = LocalContext.current
+    val preferences = remember(context) { AutoScrollPreferences(context) }
+    var accessibilityEnabled by remember { mutableStateOf(AutoScrollPermissionState.isAccessibilityEnabled(context)) }
+    var disclosureAccepted by remember { mutableStateOf(preferences.disclosureAccepted) }
+    val state by AutoScrollAccessibilityService.state.collectAsStateWithLifecycle()
+    val speed = state.speed ?: preferences.speed
+    val active = state.bubbleTaskId == taskId || startWhenHidden
+    LifecycleResumeEffect(context) {
+        accessibilityEnabled = AutoScrollPermissionState.isAccessibilityEnabled(context)
+        disclosureAccepted = preferences.disclosureAccepted
+        onPauseOrDispose { }
+    }
+
+    Column(
+        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            stringResource(R.string.auto_scroll_title),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.semantics { heading() },
+        )
+        if (!accessibilityEnabled) {
+            AutoScrollAccessibilityPermission(
+                enabled = false,
+                disclosureAccepted = disclosureAccepted,
+                onDisclosureAccepted = {
+                    preferences.disclosureAccepted = true
+                    disclosureAccepted = true
+                },
+                onOpenSettings = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+            )
+        }
+        val message = when {
+            !inFloatingWindow -> R.string.auto_scroll_bubble_instructions
+            startWhenHidden -> R.string.auto_scroll_bubble_hide_to_start
+            else -> null
+        }
+        if (message != null) Text(stringResource(message))
+        if (inFloatingWindow) {
+            Text(stringResource(R.string.auto_scroll_speed_level, speed))
+            AutoScrollSpeedSlider(speed) {
+                preferences.speed = it
+                AutoScrollAccessibilityService.updateSpeed(it)
+            }
+            Button(
+                onClick = if (active) onStop else onStart,
+                enabled = active || accessibilityEnabled,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(if (active) R.string.auto_scroll_stop else R.string.auto_scroll_start))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AutoScrollSpeedSlider(speed: Int, onSpeedChanged: (Int) -> Unit) {
+    val speedDescription = stringResource(R.string.auto_scroll_speed)
+    val level = AutoScrollSpeed.clamp(speed)
+    Slider(
+        value = level.toFloat(),
+        onValueChange = { onSpeedChanged(it.roundToInt()) },
+        valueRange = AutoScrollSpeed.MIN_LEVEL.toFloat()..AutoScrollSpeed.MAX_LEVEL.toFloat(),
+        steps = AutoScrollSpeed.MAX_LEVEL - AutoScrollSpeed.MIN_LEVEL - 1,
+        modifier = Modifier.fillMaxWidth().testTag("auto_scroll_speed_slider").semantics {
+            contentDescription = speedDescription
+            stateDescription = level.toString()
+        },
+    )
+}
+
+@Composable
+private fun AutoScrollAccessibilityPermission(
+    enabled: Boolean,
+    disclosureAccepted: Boolean,
+    onDisclosureAccepted: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    var showDisclosure by rememberSaveable { mutableStateOf(false) }
+    if (showDisclosure) {
+        AlertDialog(
+            onDismissRequest = { showDisclosure = false },
+            title = { Text(stringResource(R.string.auto_scroll_disclosure_title)) },
+            text = { Text(stringResource(R.string.auto_scroll_disclosure_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onDisclosureAccepted()
+                        showDisclosure = false
+                        onOpenSettings()
+                    },
+                    modifier = Modifier.testTag("auto_scroll_disclosure_continue"),
+                    colors = dialogTextButtonColors(),
+                ) {
+                    Text(stringResource(R.string.auto_scroll_disclosure_continue))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showDisclosure = false },
+                    modifier = Modifier.testTag("auto_scroll_disclosure_cancel"),
+                    colors = dialogTextButtonColors(),
+                ) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+            modifier = Modifier.testTag("auto_scroll_disclosure"),
+        )
+    }
+    PermissionRow(
+        title = stringResource(R.string.auto_scroll_accessibility_permission),
+        granted = enabled,
+        action = stringResource(R.string.auto_scroll_enable_accessibility),
+        onClick = { if (disclosureAccepted) onOpenSettings() else showDisclosure = true },
+        tag = "auto_scroll_accessibility_permission",
+        actionTag = "auto_scroll_accessibility_action",
+    )
 }
 
 @Composable

@@ -95,6 +95,23 @@ class TunerEngineTest {
     }
 
     @Test
+    fun `a new pluck after silence does not inherit cents from the old pitch`() {
+        var now = 0L
+        val engine = TunerEngine { now }
+        fun read(cents: Double): TunerReading = engine.update(
+            estimate(82.406889 * 2.0.pow(cents / 1200.0)),
+            TunerMode.MANUAL, standard, 0, reference, settings,
+        )
+        read(-20.0)
+        now = 42L
+        assertTrue(read(1.0).cents < 0.0)
+        now = 1_542L
+        val retuned = read(1.0)
+        assertEquals(1.0, retuned.cents, 0.01)
+        assertTrue(retuned.inTune)
+    }
+
+    @Test
     fun `a smoothed crossing never confirms an out of tune measurement`() {
         val engine = TunerEngine()
         val confirmation = InTuneConfirmationTracker()

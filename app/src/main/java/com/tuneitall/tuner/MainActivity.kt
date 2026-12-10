@@ -56,6 +56,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && BuildConfig.DISTRIBUTION_CHANNEL == "play") {
+            checkPlayAgeSignalsOnLaunch()
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent {
             TuneItAllRoot(

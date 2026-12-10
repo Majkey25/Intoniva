@@ -68,6 +68,8 @@
     <string name="show_chord_diagrams">Akkorddiagramme anzeigen</string>
     <string name="chord_voicing">Griff für %1$s</string>
     <string name="chord_diagram_description">Akkorddiagramm. Bünde von der tiefsten zur höchsten Saite: %1$s</string>
+    <string name="chord_string_finger">Saite %1$d, Finger %2$d.</string>
+    <string name="chord_barre_finger">Barré mit Finger %1$d über die Saiten %2$d bis %3$d am %4$d. Bund.</string>
     <string name="chord_shape_standard_only">Verlässliche Diagramme sind für Gitarre in Standard-E und Ukulele in Standard-C verfügbar.</string>
     <string name="chord_diagram_unavailable">Für diesen Akkord ist kein geprüftes Diagramm verfügbar.</string>
     <string name="fret_number">Bund %1$d</string>
@@ -236,7 +238,7 @@
     <string name="percent_value">%1$d%%</string>
     <string name="advanced_audio">Erweiterte Audioeinstellungen</string>
     <string name="noise_rejection">Rauschunterdrückung</string>
-    <string name="noise_rejection_help">Das Instrument muss sich deutlicher vom Raumgeräusch abheben.</string>
+    <string name="noise_rejection_help">Das Instrument muss sich deutlicher vom Raumgeräusch abheben. Verfügbar unterhalb der maximalen Mikrofonempfindlichkeit.</string>
     <string name="noise_rejection_value">Rauschunterdrückung: %1$d%%</string>
     <string name="harmonic_protection">Obertonschutz</string>
     <string name="harmonic_protection_help">Höhere Werte verhindern Oktav- und Subharmoniksprünge.</string>
@@ -313,6 +315,10 @@
     <string name="auto_scroll_permission_ready">Bereit</string>
     <string name="auto_scroll_permission_required">Erforderlich</string>
     <string name="auto_scroll_speed">Scroll-Geschwindigkeit</string>
+    <string name="auto_scroll_speed_level">Scroll-Geschwindigkeit: %1$d</string>
+    <string name="auto_scroll_bubble_instructions">Halte auf dem Startbildschirm das Symbol „Auto-Scroll“ gedrückt und tippe auf „Bubble“.</string>
+    <string name="auto_scroll_bubble_hide_to_start">Klappe die Bubble ein, um in der App dahinter zu scrollen.</string>
+    <string name="auto_scroll_use_floating_controls">Schwebende Steuerung verwenden</string>
     <string name="auto_scroll_show_controls">Schwebende Steuerung anzeigen</string>
     <string name="auto_scroll_privacy_note">Intoniva führt nur Wischgesten aus. Bildschirminhalte werden weder gelesen, gespeichert noch gesendet.</string>
     <string name="auto_scroll_disclosure_title">So funktioniert Auto-Scroll</string>

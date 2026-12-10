@@ -309,7 +309,7 @@ private fun ChordLibrary(
     catalog: ChordShapeCatalog,
     onChordSelected: (Chord) -> Unit,
 ) {
-    ChordPicker(chord, notation, onChordSelected)
+    ChordPicker(chord, notation, onChordSelected = onChordSelected)
     Text(
         formatChord(chord, notation),
         style = MaterialTheme.typography.displaySmall,
@@ -323,7 +323,12 @@ private fun ChordLibrary(
 }
 
 @Composable
-internal fun ChordPicker(chord: Chord, notation: NoteNotation, onChordSelected: (Chord) -> Unit) {
+internal fun ChordPicker(
+    chord: Chord,
+    notation: NoteNotation,
+    isAvailable: (Chord) -> Boolean = { true },
+    onChordSelected: (Chord) -> Unit,
+) {
     MusicChoiceGrid(
         choices = (0..11).toList(), columns = 4,
         selected = { chord.rootPitchClass == it },
@@ -331,6 +336,7 @@ internal fun ChordPicker(chord: Chord, notation: NoteNotation, onChordSelected: 
         tag = { "chord_root_$it" },
         onSelected = { onChordSelected(chord.copy(rootPitchClass = it)) },
         modifier = Modifier.testTag("chord_root_grid"),
+        enabled = { isAvailable(chord.copy(rootPitchClass = it)) },
     )
     MusicChoiceGrid(
         choices = instructionalChordQualities, columns = 3,
@@ -339,6 +345,7 @@ internal fun ChordPicker(chord: Chord, notation: NoteNotation, onChordSelected: 
         tag = { "chord_quality_${it.name.lowercase()}" },
         onSelected = { onChordSelected(chord.copy(quality = it, bassPitchClass = null)) },
         modifier = Modifier.testTag("chord_quality_grid"),
+        enabled = { isAvailable(chord.copy(quality = it, bassPitchClass = null)) },
     )
 }
 
@@ -521,7 +528,7 @@ private fun SongChordPanel(
             modifier = Modifier.align(Alignment.CenterVertically).testTag("song_position"),
         )
     }
-    SongSeekBar(state.positionMillis, state.durationMillis, onSeek)
+    SongSeekBar(state.positionMillis, state.durationMillis, state.prepared, onSeek)
     if (state.events.isNotEmpty()) {
         val activeIndex = remember(state.events, activeEvent) { state.events.indexOf(activeEvent) }
         val timelineState = rememberLazyListState()
@@ -543,7 +550,8 @@ private fun SongChordPanel(
             ) { index, event ->
                 FilterChip(
                     selected = index == activeIndex,
-                    colors = currentPlaneChipColors(),
+                    enabled = state.prepared,
+                    colors = currentPlaneChipColors().copy(disabledLabelColor = MaterialTheme.colorScheme.onSurface),
                     onClick = { onSeek(event.startMillis) },
                     label = {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -569,10 +577,11 @@ private const val STANDARD_E_TUNING_ID = "guitar-6-standard"
 private val COMPACT_SONG_DIAGRAM_HEIGHT = 140.dp
 
 @Composable
-private fun SongSeekBar(positionMillis: Long, durationMillis: Long, onSeek: (Long) -> Unit) {
+private fun SongSeekBar(positionMillis: Long, durationMillis: Long, prepared: Boolean, onSeek: (Long) -> Unit) {
     var seeking by remember { mutableStateOf(false) }
     var value by remember { mutableFloatStateOf(positionMillis.toFloat()) }
-    LaunchedEffect(positionMillis, seeking) {
+    LaunchedEffect(positionMillis, seeking, prepared) {
+        if (!prepared) seeking = false
         if (!seeking) value = positionMillis.toFloat()
     }
     val positionDescription = stringResource(
@@ -591,7 +600,7 @@ private fun SongSeekBar(positionMillis: Long, durationMillis: Long, onSeek: (Lon
             seeking = false
         },
         valueRange = 0f..maxOf(1L, durationMillis).toFloat(),
-        enabled = durationMillis > 0L,
+        enabled = prepared && durationMillis > 0L,
         modifier = Modifier.fillMaxWidth().semantics { stateDescription = positionDescription }.testTag("song_seek"),
     )
 }

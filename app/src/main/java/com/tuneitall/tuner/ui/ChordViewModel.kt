@@ -167,7 +167,6 @@ class ChordViewModel internal constructor(
         val generation = ++analysisGeneration
         val request = mutableUiState.value
         val sourceAtStart = playbackSource
-        val analysisUri = sourceAtStart?.let(Uri::fromFile) ?: uri
         mutableUiState.update {
             it.copy(analyzing = true, analysisProgress = 0, events = emptyList(), arrangement = null, analysisError = null)
         }
@@ -175,11 +174,12 @@ class ChordViewModel internal constructor(
             try {
                 val result = runSongImport(onDiscard = { it.sourceFile?.delete() }) { cancelled ->
                     decoder.analyze(
-                        uri = analysisUri,
+                        uri = uri,
                         mode = request.analysisMode,
                         noteRange = request.noteRange,
                         isCancelled = cancelled,
                         retainSource = sourceAtStart == null,
+                        retainedFile = sourceAtStart,
                         onDisplayName = { name ->
                             if (sourceAtStart == null) launch(Dispatchers.Main.immediate) {
                                 if (generation == analysisGeneration) {

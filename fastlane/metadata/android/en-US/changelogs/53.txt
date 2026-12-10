@@ -1,0 +1,2 @@
+Open Auto-scroll as a system bubble on supported Android 17 launchers. Floating controls work on older Android versions.
+Improved tuner response between plucks, metronome tempo entry, and the timing of song analysis. Chord diagrams now announce fingering and barres to screen readers.
