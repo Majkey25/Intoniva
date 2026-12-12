@@ -41,7 +41,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -78,6 +77,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.tuneitall.tuner.R
 import com.tuneitall.tuner.ui.theme.mutedBackgroundColor
 import com.tuneitall.tuner.ui.theme.errorBackgroundColor
@@ -385,7 +385,7 @@ private fun PhysicalMetronome(playing: Boolean, phaseProvider: () -> Double) {
     val currentPhaseProvider by rememberUpdatedState(phaseProvider)
     val phase = remember { mutableFloatStateOf(0f) }
 
-    DisposableEffect(playing) {
+    LifecycleStartEffect(playing) {
         val choreographer = Choreographer.getInstance()
         val callback = if (playing) {
             object : Choreographer.FrameCallback {
@@ -399,7 +399,7 @@ private fun PhysicalMetronome(playing: Boolean, phaseProvider: () -> Double) {
             phase.floatValue = 0f
             null
         }
-        onDispose { callback?.let(choreographer::removeFrameCallback) }
+        onStopOrDispose { callback?.let(choreographer::removeFrameCallback) }
     }
 
     Box(

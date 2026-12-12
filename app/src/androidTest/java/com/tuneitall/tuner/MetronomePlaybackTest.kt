@@ -436,6 +436,7 @@ class MetronomePlaybackTest {
 
     private class ImmediateOutput : MetronomeOutput {
         private val frame = AtomicLong()
+        override val startThresholdFrames = 1
         val playCount = AtomicInteger()
         val releaseCount = AtomicInteger()
 
@@ -451,6 +452,8 @@ class MetronomePlaybackTest {
         override fun play() {
             playCount.incrementAndGet()
         }
+
+        override fun discardPending() = Unit
 
         override fun stop() = Unit
 

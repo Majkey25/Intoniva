@@ -8,8 +8,11 @@ import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.sin
 
+private const val MAX_HARMONICS = 16
+private const val MAX_TERMS = MAX_HARMONICS * 2
+
 // Real-valued least squares on the current filtered frame, with a fitted DC offset.
-internal fun fitHarmonicFrequency(
+internal fun HarmonicFit.refineFrequency(
     samples: DoubleArray, start: Int, sampleRate: Double, lower: Double, upper: Double,
 ): Double? {
     val count = samples.size - start
@@ -22,8 +25,8 @@ internal fun fitHarmonicFrequency(
     val steps = ceil((upper - lower) * count * harmonics * 2.0 / sampleRate).toInt().coerceAtLeast(4)
     val spacing = (upper - lower) / steps
     fun score(frequency: Double): Double {
-        val normalized = frequency / sampleRate
-        return harmonicFitEnergy(count, normalized, harmonics, harmonicProjections(samples, start, mean, normalized, harmonics))
+        prepare(samples, start, mean, frequency / sampleRate, harmonics)
+        return fittedEnergy(harmonics)
     }
     var best = 0
     var bestScore = Double.NEGATIVE_INFINITY
@@ -60,7 +63,7 @@ internal fun fitHarmonicFrequency(
     return (left + right) / 2.0
 }
 
-internal fun harmonicCandidateWeights(
+internal fun HarmonicFit.candidateWeights(
     samples: DoubleArray, start: Int, sampleRate: Double, maxFrequency: Double, candidates: List<PitchCandidate>,
 ): DoubleArray? {
     if (candidates.isEmpty()) return null
@@ -82,12 +85,12 @@ internal fun harmonicCandidateWeights(
         val frequency = candidates[index].hertz
         // Include strong upper partials throughout the proposal filter's passband.
         // ponytail: cap order at 16; larger chromatic models need a profiled recursive solver.
-        val maximumOrder = minOf(16, (bandwidth / frequency).toInt() + 1,
+        val maximumOrder = minOf(MAX_HARMONICS, (bandwidth / frequency).toInt() + 1,
             ((sampleRate / 2.0 - 1e-6) / frequency).toInt())
-        // Each lower-order model uses the same projections. Scan the PCM only once per partial.
-        val projections = harmonicProjections(samples, start, mean, frequency / sampleRate, maximumOrder)
+        // Each lower order uses a leading block of the same system for this candidate.
+        prepare(samples, start, mean, frequency / sampleRate, maximumOrder)
         (1..maximumOrder).minOfOrNull { order ->
-            val fitted = harmonicFitEnergy(count, frequency / sampleRate, order, projections)
+            val fitted = fittedEnergy(order)
             val residual = (energy - fitted).coerceAtLeast(energy * 1e-12)
             effectiveCount * ln(residual / energy) + 2.0 * order * ln(effectiveCount)
         } ?: Double.POSITIVE_INFINITY
@@ -103,11 +106,11 @@ internal fun harmonicCandidateWeights(
     return weights
 }
 
-private fun harmonicProjections(
+internal fun fillHarmonicProjections(
     samples: DoubleArray, start: Int, mean: Double, frequency: Double, harmonics: Int,
-): DoubleArray {
+    projections: DoubleArray,
+) {
     val omega = 2.0 * PI * frequency
-    val projections = DoubleArray(2 * harmonics)
     // Reverse Goertzel preserves phase relative to start; paired recurrences share each sample.
     for (harmonic in 1 until harmonics step 2) {
         val firstCosine = cos(harmonic * omega)
@@ -151,27 +154,38 @@ private fun harmonicProjections(
         projections[2 * (harmonic - 1)] = cosineProjection
         projections[2 * (harmonic - 1) + 1] = sineProjection
     }
-    return projections
 }
 
-private fun harmonicFitEnergy(count: Int, frequency: Double, harmonics: Int, projections: DoubleArray): Double {
-    val omega = 2.0 * PI * frequency
-    val cosineSums = DoubleArray(2 * harmonics + 1)
-    val sineSums = DoubleArray(cosineSums.size)
-    cosineSums[0] = count.toDouble()
-    for (harmonic in 1 until cosineSums.size) {
-        val halfAngle = harmonic * omega / 2.0
-        val scale = sin(count * halfAngle) / sin(halfAngle)
-        cosineSums[harmonic] = scale * cos((count - 1) * halfAngle)
-        sineSums[harmonic] = scale * sin((count - 1) * halfAngle)
-    }
-    fun cosineSum(harmonic: Int) = cosineSums[abs(harmonic)]
-    fun sineSum(harmonic: Int) = if (harmonic < 0) -sineSums[-harmonic] else sineSums[harmonic]
-    val size = 2 * harmonics
-    val matrix = Array(size) { row ->
-        val first = row / 2 + 1
-        DoubleArray(size + 1) { column ->
-            if (column == size) projections[row] else {
+// Owned by one detector, like its FFT buffers. No samples or results escape through this workspace.
+internal class HarmonicFit {
+    private val projections = DoubleArray(MAX_TERMS)
+    private val cosineSums = DoubleArray(MAX_TERMS + 1)
+    private val sineSums = DoubleArray(MAX_TERMS + 1)
+    private val gram = Array(MAX_TERMS) { DoubleArray(MAX_TERMS) }
+    private val matrix = Array(MAX_TERMS) { DoubleArray(MAX_TERMS + 1) }
+    private val coefficients = DoubleArray(MAX_TERMS)
+    private var count = 0
+    private var preparedOrder = 0
+
+    fun prepare(samples: DoubleArray, start: Int, mean: Double, frequency: Double, harmonics: Int) {
+        count = samples.size - start
+        preparedOrder = harmonics
+        fillHarmonicProjections(samples, start, mean, frequency, harmonics, projections)
+        val omega = 2.0 * PI * frequency
+        val size = 2 * harmonics
+        cosineSums[0] = count.toDouble()
+        for (harmonic in 1..size) {
+            val halfAngle = harmonic * omega / 2.0
+            val scale = sin(count * halfAngle) / sin(halfAngle)
+            cosineSums[harmonic] = scale * cos((count - 1) * halfAngle)
+            sineSums[harmonic] = scale * sin((count - 1) * halfAngle)
+        }
+        fun cosineSum(harmonic: Int) = cosineSums[abs(harmonic)]
+        fun sineSum(harmonic: Int) = if (harmonic < 0) -sineSums[-harmonic] else sineSums[harmonic]
+        for (row in 0 until size) {
+            val first = row / 2 + 1
+            val firstSum = if (row % 2 == 0) cosineSum(first) else sineSum(first)
+            for (column in 0 until size) {
                 val second = column / 2 + 1
                 val product = when {
                     row % 2 == 0 && column % 2 == 0 -> (cosineSum(first - second) + cosineSum(first + second)) / 2.0
@@ -179,28 +193,47 @@ private fun harmonicFitEnergy(count: Int, frequency: Double, harmonics: Int, pro
                     row % 2 == 0 -> (sineSum(second + first) + sineSum(second - first)) / 2.0
                     else -> (sineSum(first + second) + sineSum(first - second)) / 2.0
                 }
-                val firstSum = if (row % 2 == 0) cosineSum(first) else sineSum(first)
                 val secondSum = if (column % 2 == 0) cosineSum(second) else sineSum(second)
-                product - firstSum * secondSum / count
+                gram[row][column] = product - firstSum * secondSum / count
             }
         }
     }
-    for (column in 0 until size) {
-        val pivot = (column until size).maxBy { abs(matrix[it][column]) }
-        if (abs(matrix[pivot][column]) < count * 1e-9) return Double.NEGATIVE_INFINITY
-        val swap = matrix[column]
-        matrix[column] = matrix[pivot]
-        matrix[pivot] = swap
-        for (row in column + 1 until size) {
-            val scale = matrix[row][column] / matrix[column][column]
-            for (index in column..size) matrix[row][index] -= scale * matrix[column][index]
+
+    fun fittedEnergy(harmonics: Int): Double {
+        check(harmonics in 1..preparedOrder)
+        val size = 2 * harmonics
+        // Pivoting mutates the selected block. Keep the larger system intact for the next order.
+        for (row in 0 until size) {
+            gram[row].copyInto(matrix[row], endIndex = size)
+            matrix[row][size] = projections[row]
         }
+        for (column in 0 until size) {
+            // A range selector allocates an iterator for every pivot on Android.
+            var pivot = column
+            var largest = abs(matrix[column][column])
+            for (row in column + 1 until size) {
+                val magnitude = abs(matrix[row][column])
+                if (magnitude.compareTo(largest) > 0) {
+                    pivot = row
+                    largest = magnitude
+                }
+            }
+            if (largest < count * 1e-9) return Double.NEGATIVE_INFINITY
+            val swap = matrix[column]
+            matrix[column] = matrix[pivot]
+            matrix[pivot] = swap
+            for (row in column + 1 until size) {
+                val scale = matrix[row][column] / matrix[column][column]
+                for (index in column..size) matrix[row][index] -= scale * matrix[column][index]
+            }
+        }
+        for (row in size - 1 downTo 0) {
+            var value = matrix[row][size]
+            for (column in row + 1 until size) value -= matrix[row][column] * coefficients[column]
+            coefficients[row] = value / matrix[row][row]
+        }
+        var energy = 0.0
+        for (row in 0 until size) energy += projections[row] * coefficients[row]
+        return energy
     }
-    val coefficients = DoubleArray(size)
-    for (row in size - 1 downTo 0) {
-        var value = matrix[row][size]
-        for (column in row + 1 until size) value -= matrix[row][column] * coefficients[column]
-        coefficients[row] = value / matrix[row][row]
-    }
-    return (0 until size).sumOf { projections[it] * coefficients[it] }
 }

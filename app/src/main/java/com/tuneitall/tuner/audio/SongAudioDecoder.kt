@@ -126,6 +126,7 @@ class SongAudioDecoder(context: Context) {
         retainSource: (File) -> Boolean = { false },
         onSamples: (Int, Int, FloatArray) -> Unit,
     ): Long {
+        session.check()
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         var source: File? = null
@@ -167,6 +168,9 @@ class SongAudioDecoder(context: Context) {
             var outputEnded = false
             var outputFormat = inputFormat
             var lastProgress = -1
+            // Both analyzers consume the samples synchronously. Each import owns its buffer.
+            var samples = FloatArray(0)
+            val checkActive = session::check
 
             while (!outputEnded) {
                 session.check()
@@ -216,7 +220,7 @@ class SongAudioDecoder(context: Context) {
                                 AudioFormat.ENCODING_PCM_16BIT,
                             )
                             decodedClock.accept(sampleRate, 0, channels)
-                            val samples = decodePcmSamples(pcm, channels, encoding)
+                            samples = decodePcmSamples(pcm, channels, encoding, samples, checkActive)
                             var gap = decodedClock.gapBefore(bufferInfo.presentationTimeUs)
                             if (gap > 0) {
                                 decodedClock.accept(sampleRate, gap, channels)
@@ -231,6 +235,7 @@ class SongAudioDecoder(context: Context) {
                             }
                             decodedClock.accept(sampleRate, samples.size / channels, channels)
                             onSamples(sampleRate, channels, samples)
+                            session.check()
                             producedOutput = true
                             if (durationMicros > 0L) {
                                 val progress = decodedClock.progress(durationMicros)
@@ -294,6 +299,7 @@ class SongAudioDecoder(context: Context) {
                         } catch (error: IOException) {
                             if ((error.cause as? ErrnoException)?.errno == OsConstants.EAGAIN) 0 else throw error
                         }
+                        session.check()
                         if (count < 0) {
                             if (descriptor.declaredLength >= 0 && total < descriptor.declaredLength) {
                                 throw SongDecodeException(SongDecodeError.DECODE_FAILED)
@@ -368,7 +374,14 @@ private fun audioDisplayName(context: Context, uri: Uri, session: SongImportSess
     }.take(256).ifBlank { "Audio" }.also { session.check() }
 }
 
-internal fun decodePcmSamples(buffer: ByteBuffer, channelCount: Int, encoding: Int): FloatArray {
+internal fun decodePcmSamples(
+    buffer: ByteBuffer,
+    channelCount: Int,
+    encoding: Int,
+    reuse: FloatArray? = null,
+    checkActive: () -> Unit = {},
+): FloatArray {
+    checkActive()
     if (channelCount !in 1..8) throw SongDecodeException(SongDecodeError.UNSUPPORTED_PCM)
     if (buffer.remaining() > SongImportBudget.MAX_PCM_BYTES) throw SongDecodeException(SongDecodeError.DECODE_FAILED)
     val sampleBytes = when (encoding) {
@@ -379,16 +392,20 @@ internal fun decodePcmSamples(buffer: ByteBuffer, channelCount: Int, encoding: I
     require(buffer.remaining() % (sampleBytes * channelCount) == 0) {
         "PCM buffer must contain complete frames"
     }
-    val samples = buffer.slice().order(ByteOrder.nativeOrder())
-    return FloatArray(samples.remaining() / sampleBytes) {
-        if (encoding == AudioFormat.ENCODING_PCM_16BIT) {
-            samples.short / 32_768f
+    val input = buffer.slice().order(ByteOrder.nativeOrder())
+    val size = input.remaining() / sampleBytes
+    val samples = reuse?.takeIf { it.size == size } ?: FloatArray(size)
+    for (index in samples.indices) {
+        if (index > 0 && index % 4_096 == 0) checkActive()
+        samples[index] = if (encoding == AudioFormat.ENCODING_PCM_16BIT) {
+            input.short / 32_768f
         } else {
-            val sample = samples.float
+            val sample = input.float
             require(sample.isFinite()) { "PCM float samples must be finite" }
             sample.coerceIn(-1f, 1f)
         }
     }
+    return samples
 }
 
 private fun MediaFormat.intOrDefault(key: String, default: Int): Int = if (containsKey(key)) getInteger(key) else default

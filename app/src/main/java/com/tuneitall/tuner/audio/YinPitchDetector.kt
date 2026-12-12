@@ -147,6 +147,7 @@ data class PitchEstimate(
 
 class YinPitchDetector {
     private val fftDifference = YinDifference()
+    private val harmonicFit = HarmonicFit()
     private var difference = DoubleArray(0)
     private var cumulativeMean = DoubleArray(0)
     private var decimated = DoubleArray(0)
@@ -228,7 +229,7 @@ class YinPitchDetector {
                 ),
             )
         }
-        val weights = harmonicCandidateWeights(
+        val weights = harmonicFit.candidateWeights(
             analysisSamples, analysisStart, analysisSampleRate, maxFrequency, refinedCandidates,
         )
         val voicedProbability = maxOf(
@@ -291,7 +292,7 @@ class YinPitchDetector {
         val start = decimate(samples, refinementSamples, sampleRate, upper, rejectConfirmation)
         // Do not trade low-bass precision for an unsettled narrow filter or too few complete periods.
         if (start > outputSize / 8 || lastLag + 1 > (outputSize - start - 1) / 2) return hertz
-        return fitHarmonicFrequency(refinementSamples, start, rate, lower, upper) ?: hertz
+        return harmonicFit.refineFrequency(refinementSamples, start, rate, lower, upper) ?: hertz
     }
 
     private fun mergeCandidate(

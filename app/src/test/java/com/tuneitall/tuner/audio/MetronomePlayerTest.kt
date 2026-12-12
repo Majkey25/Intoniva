@@ -2,12 +2,16 @@ package com.tuneitall.tuner.audio
 
 import com.tuneitall.tuner.metronome.Bpm
 import com.tuneitall.tuner.metronome.MetronomeSettings
+import com.tuneitall.tuner.metronome.PulseKind
+import com.tuneitall.tuner.metronome.applyStopFade
+import com.tuneitall.tuner.metronome.createClickBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -360,8 +364,64 @@ class MetronomePlayerTest {
     }
 
     @Test
+    fun `stop before the streaming threshold does not wait for playback to begin`() {
+        val output = FakeOutput(blockWriteCall = 2, startThresholdFrames = 4_096)
+
+        stopDuringWrite(output, MetronomeSettings())
+
+        assertEquals(2_048L, output.framesWritten.get())
+        assertTrue(output.discarded)
+        assertEquals(1, output.releaseCount.get())
+    }
+
+    @Test
+    fun `stop during silence never starts a new beat or subdivision in the fade`() {
+        // The next pulse is at frame 7200, just 32 frames into the final buffer.
+        listOf(
+            MetronomeSettings(bpm = Bpm(400)),
+            MetronomeSettings(bpm = Bpm(200), subdivision = 2),
+        ).forEach { settings ->
+            val output = FakeOutput(blockWriteCall = 7)
+
+            stopDuringWrite(output, settings)
+
+            assertEquals(8_192L, output.framesWritten.get())
+            assertEquals(0, output.lastWrite.maxOf { abs(it.toInt()) }, settings.toString())
+        }
+    }
+
+    @Test
+    fun `stop after a partial write never queues the next beat`() {
+        // The eighth write ends exactly where the second beat would start.
+        val output = FakeOutput(blockWriteCall = 8, blockedWriteLimit = 32)
+
+        stopDuringWrite(output, MetronomeSettings(bpm = Bpm(400)))
+
+        assertEquals(7_200L + 1_024, output.framesWritten.get())
+        assertEquals(0, output.lastWrite.maxOf { abs(it.toInt()) })
+    }
+
+    @Test
+    fun `stop after rendering an unwritten beat fades only the previous subdivision`() {
+        val settings = MetronomeSettings(bpm = Bpm(400), subdivision = 4, volume = 100)
+        val stream = MetronomeStream(settings)
+        val buffer = ShortArray(1_024)
+        repeat(7) { stream.render(buffer) }
+        val startFrame = stream.render(buffer)
+
+        stream.renderStopFade(buffer, startFrame)
+
+        // The subdivision at 5400 is still ringing when the next beat at 7200 is cancelled.
+        val previous = createClickBuffer(settings.sound, PulseKind.SUBDIVISION, 48_000)
+        val offset = startFrame.toInt() - 5_400
+        val tail = previous.copyOfRange(offset, offset + 480)
+        applyStopFade(tail, tail.size)
+        assertContentEquals(tail.copyOf(buffer.size), buffer)
+    }
+
+    @Test
     fun `final fade reaches playback head before stop and release`() {
-        val output = FakeOutput(blockWriteCall = 2, holdPlaybackWriteCall = 3)
+        val output = FakeOutput(blockWriteCall = 2, holdPlaybackWriteCall = 3, startThresholdFrames = 2_048)
         val player = testPlayer(
             output,
             startupTimeoutMillis = 1_000L,
@@ -557,6 +617,18 @@ class MetronomePlayerTest {
         assertEquals(0x1_0000_0003L, counter.update(3))
     }
 
+    private fun stopDuringWrite(output: FakeOutput, settings: MetronomeSettings) {
+        val player = testPlayer(output)
+        try {
+            player.start(settings)
+            assertTrue(output.writeBlocked.await(1, TimeUnit.SECONDS))
+            player.requestStop()
+        } finally {
+            output.allowWrite.countDown()
+            assertEquals(MetronomeStopResult.STOPPED, player.stop(), player.status.failure)
+        }
+    }
+
     private fun testPlayer(
         output: FakeOutput,
         startupTimeoutMillis: Long = 200L,
@@ -596,9 +668,15 @@ class MetronomePlayerTest {
         private val writeDelayMillis: Long = 0L,
         private val blockPlaybackRead: Boolean = false,
         private val blockPlay: Boolean = false,
+        override val startThresholdFrames: Int = 1,
+        private val blockedWriteLimit: Int = Int.MAX_VALUE,
     ) : MetronomeOutput {
         private val framePosition = AtomicLong()
-        private val framesWritten = AtomicLong()
+        val framesWritten = AtomicLong()
+        var lastWrite = ShortArray(0)
+            private set
+        var discarded = false
+            private set
         private val writeCount = AtomicInteger()
         private val fadeEndFrame = AtomicLong(-1L)
         val playCount = AtomicInteger()
@@ -623,7 +701,7 @@ class MetronomePlayerTest {
                     allowPlaybackRead.await()
                     check(releaseCount.get() == 0) { "Metronome output was released" }
                 }
-                return framePosition.get().toInt()
+                return if (framesWritten.get() < startThresholdFrames) 0 else framePosition.get().toInt()
             }
 
         override fun write(buffer: ShortArray, offset: Int, size: Int): Int {
@@ -634,18 +712,21 @@ class MetronomePlayerTest {
             }
             if (call == failWriteCall) throw IllegalStateException("forced write failure")
             if (writeDelayMillis > 0L) Thread.sleep(writeDelayMillis)
-            val copy = buffer.copyOfRange(offset, offset + size)
-            val startFrame = framesWritten.getAndAdd(size.toLong())
+            val accepted = if (call == blockWriteCall) minOf(size, blockedWriteLimit) else size
+            val copy = buffer.copyOfRange(offset, offset + accepted)
+            lastWrite = copy
+            val startFrame = framesWritten.getAndAdd(accepted.toLong())
             if (call == holdPlaybackWriteCall) {
-                heldWriteWasFade = size >= 480 &&
+                heldWriteWasFade = accepted >= 480 &&
+                    copy.any { it != 0.toShort() } &&
                     copy[479] == 0.toShort() &&
-                    copy.copyOfRange(480, size).all { it == 0.toShort() }
+                    copy.copyOfRange(480, accepted).all { it == 0.toShort() }
                 fadeEndFrame.set(startFrame + 480L)
                 fadeWritten.countDown()
             } else {
-                framePosition.set(startFrame + size)
+                framePosition.set(startFrame + accepted)
             }
-            return size
+            return accepted
         }
 
         override fun play() {
@@ -654,6 +735,10 @@ class MetronomePlayerTest {
                 playEntered.countDown()
                 allowPlay.await()
             }
+        }
+
+        override fun discardPending() {
+            discarded = true
         }
 
         override fun stop() {

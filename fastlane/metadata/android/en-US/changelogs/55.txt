@@ -1,0 +1,2 @@
+Fixed an extra click that could sound as the metronome faded out. The pendulum now pauses while the app is hidden.
+Intoniva reuses memory while tuning and analyzing songs. It checks more often for cancellation while loading a song.
