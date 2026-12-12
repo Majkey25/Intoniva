@@ -1,12 +1,14 @@
 package com.tuneitall.tuner
 
+import android.view.Choreographer
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.junit4.StateRestorationTester
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performClick
@@ -17,11 +19,15 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Surface
+import androidx.lifecycle.Lifecycle
 import com.tuneitall.tuner.metronome.Bpm
 import com.tuneitall.tuner.metronome.MetronomeSettings
 import com.tuneitall.tuner.ui.MetronomeScreen
 import com.tuneitall.tuner.ui.MetronomeUiState
 import com.tuneitall.tuner.ui.theme.TuneItAllTheme
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -29,7 +35,40 @@ import org.junit.Test
 
 class MetronomeScreenTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun pendulumOnlyReadsPlaybackWhileVisible() {
+        val reads = AtomicInteger()
+        compose.setContent {
+            TuneItAllTheme(darkTheme = false) {
+                MetronomeScreen(
+                    state = MetronomeUiState(playing = true),
+                    phaseProvider = {
+                        reads.incrementAndGet()
+                        0.0
+                    },
+                    onBpmChange = {}, onTap = {}, onStart = {}, onStop = {}, onOpenSettings = {},
+                )
+            }
+        }
+        compose.waitUntil(5_000) { reads.get() > 0 }
+        val scenario = compose.activityRule.scenario
+        scenario.moveToState(Lifecycle.State.CREATED)
+        val stopped = reads.get()
+        try {
+            val frames = CountDownLatch(1)
+            compose.runOnUiThread {
+                val clock = Choreographer.getInstance()
+                clock.postFrameCallback { clock.postFrameCallback { frames.countDown() } }
+            }
+            assertTrue("No display frames", frames.await(5, TimeUnit.SECONDS))
+            assertEquals("The hidden pendulum still reads the player", stopped, reads.get())
+        } finally {
+            scenario.moveToState(Lifecycle.State.RESUMED)
+        }
+        compose.waitUntil(5_000) { reads.get() > stopped }
+    }
 
     @Test
     fun mechanicalBodyIsCenteredAndHasUnclippedEdges() {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0-alpha.52, 2026-12-12
+
+* Fade out only clicks that have already started when you stop the metronome, even after a partial audio write.
+* Reuse click samples across metronome restarts and pause pendulum updates while the app is hidden.
+* Check for cancellation more often while copying and decoding songs. Reuse the sample buffer for audio packets of the same length.
+* Reuse the tuner's working arrays when fitting harmonics and avoid allocating an iterator for each pivot.
+
 ## 0.3.0-alpha.51, 2026-12-10
 
 * Find the Android 17 Auto-scroll icon from setup, with a direct route to the Home screen and the floating-controls fallback alongside it.

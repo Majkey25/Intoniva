@@ -202,6 +202,67 @@ class SongImportSecurityTest {
     }
 
     @Test
+    fun replacingAStalledCopyRetainsOnlyTheNewRecordingUntilCleared() = runBlocking {
+        val model = ChordViewModel(context.applicationContext as Application)
+        val replacement = File.createTempFile("replacement-", ".wav", context.cacheDir)
+        val existing = context.cacheDir.listFiles().orEmpty().toSet()
+        fun newCopies() = context.cacheDir.listFiles().orEmpty().filter {
+            it.name.startsWith("song-import-") && it !in existing
+        }
+        try {
+            control("reset")
+            replacement.writeBytes(songImportTestWav(1))
+            instrumentation.runOnMainSync {
+                model.setSongAnalysisMode(SongAnalysisMode.NOTES)
+                model.loadSong(baseUri.buildUpon().appendPath("pipe").build())
+            }
+            await("First recording did not start copying") { control("status").getInt("pipes") == 1 }
+            val stalled = newCopies().single()
+
+            instrumentation.runOnMainSync { model.loadSong(Uri.fromFile(replacement)) }
+            await("Replacement failed to load or the previous copy survived") {
+                val state = model.uiState.value
+                !stalled.exists() && state.prepared && !state.analyzing
+            }
+            val state = model.uiState.value
+            assertEquals(replacement.name, state.fileName)
+            assertEquals(100, state.analysisProgress)
+            assertEquals(listOf(69), state.events.filterIsInstance<NoteEvent>().map { it.midiNote })
+            assertArrayEquals(replacement.readBytes(), newCopies().single().readBytes())
+        } finally {
+            instrumentation.runOnMainSync { model.clearSong() }
+            control("release")
+            replacement.delete()
+        }
+        assertTrue(newCopies().isEmpty())
+    }
+
+    @Test
+    fun cancellationAfterDecodingDiscardsTheRetainedCopy() {
+        val source = File.createTempFile("analysis-", ".wav", context.cacheDir)
+        val before = context.cacheDir.listFiles().orEmpty().toSet()
+        try {
+            source.writeBytes(songImportTestWav(1))
+            var cancelled = false
+            assertThrows(CancellationException::class.java) {
+                SongAudioDecoder(context).analyze(
+                    Uri.fromFile(source),
+                    isCancelled = { cancelled },
+                    onProgress = { if (it == 95) cancelled = true },
+                    retainSource = true,
+                )
+            }
+            assertTrue(cancelled)
+            assertTrue(source.exists())
+            assertTrue(context.cacheDir.listFiles().orEmpty().none {
+                it.name.startsWith("song-import-") && it !in before
+            })
+        } finally {
+            source.delete()
+        }
+    }
+
+    @Test
     fun cancelledResultDisposesItsRetainedSource() = runBlocking {
         val file = File.createTempFile("discard-import-", ".audio", context.cacheDir)
         val started = CountDownLatch(1)

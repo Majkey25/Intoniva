@@ -1,0 +1,2 @@
+Opravili jsme chybu, kvůli které mohl při zastavení metronomu zaznít úder navíc. Když aplikaci skryjete, kyvadlo se pozastaví.
+Při ladění a analýze skladeb využívá Intoniva stejnou paměť opakovaně. Během načítání skladby častěji kontroluje, zda jste import nezrušili.

@@ -10,11 +10,23 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class HarmonicProjectionEquivalenceTest {
-    private val projections = Class.forName("com.tuneitall.tuner.audio.HarmonicPitchRefinementKt")
-        .getDeclaredMethod(
-            "harmonicProjections", DoubleArray::class.java, Integer.TYPE, java.lang.Double.TYPE,
-            java.lang.Double.TYPE, Integer.TYPE,
-        ).apply { isAccessible = true }
+    @Test
+    fun `a singular fit and changing order do not contaminate the next solve`() {
+        val fit = HarmonicFit()
+        fit.prepare(doubleArrayOf(1.0, -1.0, 0.0, 0.0), 0, 0.0, 0.01, 3)
+        assertEquals(Double.NEGATIVE_INFINITY, fit.fittedEnergy(3))
+
+        // A complete period makes these partials orthogonal. Each contributes N * amplitude² / 2.
+        val samples = DoubleArray(64) { index ->
+            val angle = 2.0 * PI * index / 64
+            sin(angle) + 2.0 * cos(3 * angle) + 3.0 * sin(16 * angle)
+        }
+        fit.prepare(samples, 0, 0.0, 1.0 / samples.size, 16)
+        assertEquals(448.0, fit.fittedEnergy(16), 1e-8)
+        assertEquals(32.0, fit.fittedEnergy(1), 1e-8)
+        assertEquals(160.0, fit.fittedEnergy(3), 1e-8)
+        assertEquals(448.0, fit.fittedEnergy(16), 1e-8)
+    }
 
     @Test
     fun `projections match direct sums for quiet offset short and endpoint frames`() {
@@ -35,7 +47,8 @@ class HarmonicProjectionEquivalenceTest {
                             0.499999999999, 0.5,
                         )) {
                             val frequency = partial / harmonics
-                            val actual = projections.invoke(null, samples, start, mean, frequency, harmonics) as DoubleArray
+                            val actual = DoubleArray(2 * harmonics) { Double.NaN }
+                            fillHarmonicProjections(samples, start, mean, frequency, harmonics, actual)
                             val expected = directProjections(samples, start, mean, frequency, harmonics)
                             assertEquals(expected.size, actual.size)
                             for (index in expected.indices) {
