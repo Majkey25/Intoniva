@@ -2,6 +2,7 @@ package com.tuneitall.tuner
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
@@ -67,6 +68,9 @@ import com.tuneitall.tuner.audio.MetronomePlayer
 import com.tuneitall.tuner.audio.ResponseMode
 import com.tuneitall.tuner.audio.TunerAudioSettings
 import com.tuneitall.tuner.audio.TunerProfile
+import com.tuneitall.tuner.autoscroll.AutoScrollAccessibilityService
+import com.tuneitall.tuner.autoscroll.AutoScrollOverlayService
+import com.tuneitall.tuner.autoscroll.AutoScrollPermissionState
 import com.tuneitall.tuner.model.HeadstockLayout
 import com.tuneitall.tuner.model.MidiNote
 import com.tuneitall.tuner.model.ReferencePitch
@@ -115,6 +119,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -606,6 +611,33 @@ class TuneItAllFlowTest {
         }
         assertFalse(metronomeViewModel.uiState.value.stopping)
         assertFalse(player.status.running)
+    }
+
+    @Test
+    fun autoScrollTabShowsAndClosesControlsWithoutStartingGestures() {
+        check(context.packageName.endsWith(".qa"))
+        assumeTrue(AutoScrollPermissionState.canDrawOverlays(context) &&
+            AutoScrollPermissionState.isAccessibilityEnabled(context))
+        val viewModel = TunerViewModel(ApplicationProvider.getApplicationContext())
+        composeRule.setContent {
+            TuneItAllTheme {
+                TuneItAllApp(state(), viewModel, {}, {}, AppLanguage.SYSTEM, {})
+            }
+        }
+        try {
+            composeRule.onNodeWithTag("bottom_item_auto_scroll").performClick()
+            composeRule.waitUntil(5_000) { AutoScrollOverlayService.visible.value }
+            assertFalse(AutoScrollAccessibilityService.state.value.running)
+            composeRule.onNodeWithTag("auto_scroll_show_controls").performScrollTo().performClick()
+            composeRule.waitUntil(5_000) { !AutoScrollOverlayService.visible.value }
+            composeRule.onNodeWithTag("bottom_item_chords").performClick()
+            composeRule.onNodeWithTag("bottom_item_auto_scroll").performClick()
+            composeRule.waitUntil(5_000) { AutoScrollOverlayService.visible.value }
+            assertFalse(AutoScrollAccessibilityService.state.value.running)
+        } finally {
+            context.stopService(Intent(context, AutoScrollOverlayService::class.java))
+            composeRule.waitUntil(5_000) { !AutoScrollOverlayService.visible.value }
+        }
     }
 
     @Test

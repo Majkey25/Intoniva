@@ -77,30 +77,42 @@ data class NoteQuestion(
     }
 }
 
-fun trainerChoices(answer: Chord, seed: Int, heardPitchClasses: Set<Int> = answer.pitchClasses): List<Chord> {
+fun trainerChoices(
+    answer: Chord,
+    seed: Int,
+    heardPitchClasses: Set<Int> = answer.pitchClasses,
+    voicings: Map<Chord, Set<Int>>? = null,
+): List<Chord> {
     require(heardPitchClasses.isNotEmpty() && heardPitchClasses.all { it in 0..11 })
     val random = Random(seed)
-    val distractors = buildList {
-        for (root in 0..11) {
-            instructionalChordQualities.forEach { quality ->
-                Chord(root, quality).takeIf {
-                    it.pitchClasses != answer.pitchClasses && it.pitchClasses != heardPitchClasses
-                }?.let(::add)
-            }
+    val sameRoot = instructionalChordQualities.map { Chord(answer.rootPitchClass, it) }
+    val sameQuality = (0..11).map { Chord(it, answer.quality) }
+    for (group in listOf(sameRoot, sameQuality).shuffled(random)) {
+        val sounds = mutableSetOf(answer.pitchClasses, heardPitchClasses)
+        val choices = mutableListOf(answer)
+        for (choice in group.shuffled(random)) {
+            val played = if (voicings == null) choice.pitchClasses else voicings[choice] ?: continue
+            if (choice.pitchClasses in sounds || played in sounds) continue
+            choices += choice
+            sounds += choice.pitchClasses
+            sounds += played
+            if (choices.size == 4) return choices.shuffled(random)
         }
-    }.shuffled(random).take(3)
-    return (distractors + answer).shuffled(Random(seed xor TRAINER_SHUFFLE_SALT))
+    }
+    error("Not enough distinct chord voicings for a quiz")
 }
 
 fun noteQuestion(seed: Int, notes: Set<Int> = (0..11).toSet(), previous: Int? = null): NoteQuestion {
     require(notes.isNotEmpty() && notes.all { it in 0..11 })
     // With two notes, excluding the previous answer would reveal the next one.
-    val answer = nextTrainerItem(notes.sorted(), previous.takeIf { notes.size > 2 }, Random(seed))
-    val distractors = notes.sorted().filter { it != answer }.shuffled(Random(seed)).take(NOTE_CHOICE_COUNT - 1)
+    val random = Random(seed)
+    val pitches = notes.sorted()
+    val answer = nextTrainerItem(pitches, previous.takeIf { notes.size > 2 }, random)
+    val distractors = pitches.filter { it != answer }.shuffled(random).take(NOTE_CHOICE_COUNT - 1)
     return NoteQuestion(
         answerPitchClass = answer,
         midiNote = MIDDLE_C_MIDI + answer,
-        choices = (distractors + answer).shuffled(Random(seed xor NOTE_TRAINER_SHUFFLE_SALT)),
+        choices = (distractors + answer).shuffled(random),
     )
 }
 
@@ -116,7 +128,5 @@ fun voicingFrequencies(openNotes: List<MidiNote>, voicing: ChordVoicing): Double
     }.distinct().map(::midiToHertz).toDoubleArray()
 }
 
-private const val TRAINER_SHUFFLE_SALT = 0x5A17
-private const val NOTE_TRAINER_SHUFFLE_SALT = 0x2C71
 private const val NOTE_CHOICE_COUNT = 4
 private const val MIDDLE_C_MIDI = 60

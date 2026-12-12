@@ -1,0 +1,3 @@
+The Auto-scroll bubble appears automatically once both permissions are enabled. Press Start to scroll and tap the bubble to stop.
+The chord diagram stays visible as you browse. Quiz rounds shuffle playable chords without repeating the same sound. Compare chords with the same root or quality and check the fingering after answering.
+Floating controls now follow your app language on older Android versions.

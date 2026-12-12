@@ -3,6 +3,7 @@ package com.tuneitall.tuner.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,8 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.SecondaryTabRow
-import androidx.compose.material3.Tab
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -53,10 +54,11 @@ import com.tuneitall.tuner.model.TuningPreset
 import com.tuneitall.tuner.music.Chord
 import com.tuneitall.tuner.music.ChordShapeCatalog
 import com.tuneitall.tuner.music.NoteTrainingSets
-import com.tuneitall.tuner.music.instructionalChordQualities
 import com.tuneitall.tuner.music.midiToHertz
 import com.tuneitall.tuner.music.nextTrainerItem
+import com.tuneitall.tuner.music.shuffledChordRound
 import com.tuneitall.tuner.music.trainerChoices
+import com.tuneitall.tuner.music.trainerVoicings
 import com.tuneitall.tuner.music.voicingFrequencies
 import com.tuneitall.tuner.storage.NoteNotation
 import com.tuneitall.tuner.storage.TrainerStats
@@ -135,7 +137,7 @@ fun TrainerScreen(
     val header: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.destination_trainer), Modifier.weight(1f),
+                Text(stringResource(R.string.destination_trainer), Modifier.weight(1f).semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 var scoreMenu by remember { mutableStateOf(false) }
                 Box {
@@ -151,14 +153,14 @@ fun TrainerScreen(
                     }
                 }
             }
-            TrainerChoiceRow(
+            MusicTabs(
                 TrainerExercise.entries, exercise,
                 label = { stringResource(if (it == TrainerExercise.CHORDS) R.string.trainer_chords else R.string.trainer_notes) },
                 tag = { "trainer_exercise_${it.name.lowercase()}" },
                 onSelected = { stopAudio(); exercise = it },
             )
-            TrainerChoiceRow(
-                TrainerMode.entries, mode,
+            MusicChoiceGrid(
+                TrainerMode.entries, columns = 2, selected = { it == mode },
                 label = {
                     stringResource(when {
                         it == TrainerMode.QUIZ -> R.string.trainer_quiz
@@ -194,22 +196,6 @@ fun TrainerScreen(
 }
 
 @Composable
-internal fun <T> TrainerChoiceRow(
-    choices: List<T>, selected: T, label: @Composable (T) -> String,
-    tag: (T) -> String, onSelected: (T) -> Unit,
-) {
-    SecondaryTabRow(selectedTabIndex = choices.indexOf(selected), modifier = Modifier.fillMaxWidth()) {
-        choices.forEach { choice ->
-            Tab(
-                selected = selected == choice, onClick = { onSelected(choice) },
-                text = { Text(label(choice)) },
-                modifier = Modifier.heightIn(min = 48.dp).testTag(tag(choice)),
-            )
-        }
-    }
-}
-
-@Composable
 internal fun ChordTrainer(
     mode: TrainerMode, tunings: List<TuningPreset>, notation: NoteNotation, catalog: ChordShapeCatalog,
     onRecord: (Boolean) -> Unit, onStop: () -> Unit, onPlay: (TuningPreset, Chord) -> Unit,
@@ -220,24 +206,18 @@ internal fun ChordTrainer(
     require(supported.isNotEmpty())
     var tuningId by rememberSaveable { mutableStateOf("guitar-6-standard") }
     val tuning = supported.firstOrNull { it.id == tuningId } ?: supported.first()
-    val chords = remember(tuning.id, catalog) {
-        (0..11).flatMap { root -> instructionalChordQualities.map { Chord(root, it) } }
-            .filter { catalog.shape(tuning.id, it) != null }
-    }
+    val voicings = remember(tuning, catalog) { trainerVoicings(tuning, catalog) }
+    val chords = remember(voicings) { voicings.keys.toList() }
+    val sounds = remember(voicings) { voicings.values.toList() }
     var lessonIndex by rememberSaveable(tuning.id) { mutableIntStateOf(Random.nextInt(chords.size)) }
-    var quizIndex by rememberSaveable(tuning.id) { mutableIntStateOf(Random.nextInt(chords.size)) }
+    var round by rememberSaveable(tuning.id) { mutableStateOf(shuffledChordRound(sounds)) }
+    val quizIndex = round.first()
     var choiceSeed by rememberSaveable { mutableIntStateOf(Random.nextInt()) }
     var answeredCorrectly by rememberSaveable(tuning.id, quizIndex) { mutableStateOf<Boolean?>(null) }
     var revealed by rememberSaveable(tuning.id, quizIndex) { mutableStateOf(false) }
     var showPicker by remember { mutableStateOf(false) }
     var showDiagram by remember(mode, tuning.id) { mutableStateOf(false) }
     val chord = chords[if (mode == TrainerMode.LEARN) lessonIndex else quizIndex]
-    val heardPitchClasses = remember(chord, tuning, catalog) {
-        requireNotNull(catalog.shape(tuning.id, chord)).frets.mapIndexedNotNull { index, fret ->
-            fret.takeIf { it >= 0 }?.let { (tuning.notesLowToHigh[index].value + it) % 12 }
-        }.toSet()
-    }
-    val choices = remember(chord, choiceSeed, heardPitchClasses) { trainerChoices(chord, choiceSeed, heardPitchClasses) }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("trainer_content"),
@@ -245,59 +225,68 @@ internal fun ChordTrainer(
             header()
             TuningSelector(supported, tuning.id, onSelected = { onStop(); tuningId = it })
             if (mode == TrainerMode.LEARN) {
-                Text(formatChord(chord, notation), Modifier.fillMaxWidth().testTag("trainer_chord_label"),
-                    style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                ChordPreview(chord, tuning, notation, catalog, labelTag = "trainer_chord_label")
                 OutlinedButton(onClick = { showPicker = true }, modifier = Modifier.fillMaxWidth().testTag("trainer_choose_chord")) {
                     Text(stringResource(R.string.trainer_choose_chord))
                 }
-                ChordDiagram(chord, tuning, notation, catalog, Modifier.fillMaxWidth())
             } else {
-                Text(stringResource(R.string.trainer_question), style = MaterialTheme.typography.titleLarge)
-                TrainerAnswerGrid(choices, answeredCorrectly == null && !revealed, { formatChord(it, notation) },
+                val choices = remember(chord, choiceSeed, voicings) {
+                    trainerChoices(chord, choiceSeed, sounds[quizIndex], voicings)
+                }
+                val resolved = answeredCorrectly != null || revealed
+                TrainerPrompt(R.string.trainer_question, answeredCorrectly, revealed, formatChord(chord, notation), "trainer_feedback")
+                TrainerAnswerGrid(choices, chord.takeIf { resolved }, { formatChord(it, notation) },
                     { "trainer_answer_${formatChord(it, notation)}" }) {
                     if (answeredCorrectly == null && !revealed) { answeredCorrectly = it == chord; onRecord(it == chord) }
                 }
-                if (answeredCorrectly != null || revealed) {
-                    if (answeredCorrectly != null) TrainerFeedback(answeredCorrectly == true, formatChord(chord, notation), "trainer_feedback")
-                    else Text(stringResource(R.string.trainer_answer_revealed, formatChord(chord, notation)),
-                        Modifier.testTag("trainer_feedback"), style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = { showDiagram = !showDiagram }) { Text(stringResource(R.string.show_chord_diagrams)) }
-                    if (showDiagram) ChordDiagram(chord, tuning, notation, catalog, Modifier.fillMaxWidth())
+                if (resolved) {
+                    TextButton(onClick = { showDiagram = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                        Text(stringResource(R.string.show_chord_diagrams))
+                    }
                 } else {
-                    TextButton(onClick = { revealed = true }, modifier = Modifier.testTag("trainer_reveal")) {
+                    TextButton(onClick = { revealed = true }, modifier = Modifier.align(Alignment.CenterHorizontally).testTag("trainer_reveal")) {
                         Text(stringResource(R.string.trainer_show_answer))
                     }
                 }
             }
         }
         Row(Modifier.fillMaxWidth().testTag("trainer_controls"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { onPlay(tuning, chord) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("trainer_play")) {
-                Text(stringResource(R.string.trainer_play_chord))
-            }
+            TrainerPlayButton(R.string.trainer_play_chord, Modifier.weight(1f).testTag("trainer_play")) { onPlay(tuning, chord) }
             OutlinedButton(
                 onClick = {
                     onStop()
-                    val nextIndex = nextTrainerItem(chords.indices.toList(),
-                        if (mode == TrainerMode.LEARN) lessonIndex else quizIndex)
-                    if (mode == TrainerMode.LEARN) lessonIndex = nextIndex
-                    else {
-                        quizIndex = nextIndex
+                    if (mode == TrainerMode.LEARN) {
+                        lessonIndex = nextTrainerItem(chords.indices.toList(), lessonIndex)
+                        onPlay(tuning, chords[lessonIndex])
+                    } else {
+                        round = if (round.size == 1) shuffledChordRound(sounds, quizIndex)
+                            else round.copyOfRange(1, round.size)
                         choiceSeed = Random.nextInt()
                         answeredCorrectly = null
                         revealed = false
                         showDiagram = false
+                        onPlay(tuning, chords[round.first()])
                     }
-                    onPlay(tuning, chords[nextIndex])
                 },
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("trainer_next_question"),
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("trainer_next_question"),
             ) { Text(stringResource(R.string.trainer_next)) }
         }
     }
+    if (showDiagram) AlertDialog(
+        onDismissRequest = { showDiagram = false },
+        title = { Text(formatChord(chord, notation)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                ChordDiagram(chord, tuning, notation, catalog, Modifier.fillMaxWidth())
+            }
+        },
+        confirmButton = { TextButton(onClick = { showDiagram = false }, colors = dialogTextButtonColors()) { Text(stringResource(android.R.string.ok)) } },
+    )
     if (showPicker) AlertDialog(
         onDismissRequest = { showPicker = false },
         title = { Text(stringResource(R.string.trainer_choose_chord)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ChordPicker(chords[lessonIndex], notation, isAvailable = chords::contains) { choice ->
                     val index = chords.indexOf(choice)
                     if (index >= 0) { onStop(); lessonIndex = index }
@@ -309,27 +298,60 @@ internal fun ChordTrainer(
 }
 
 @Composable
-internal fun <T> TrainerAnswerGrid(
-    choices: List<T>, enabled: Boolean, label: (T) -> String, tag: (T) -> String, onAnswer: (T) -> Unit,
+internal fun TrainerPlayButton(label: Int, modifier: Modifier, enabled: Boolean = true, onPlay: () -> Unit) {
+    Button(onClick = onPlay, enabled = enabled, modifier = modifier.heightIn(min = 52.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
+        Icon(painterResource(R.drawable.ic_setting_volume_up), null, Modifier.padding(end = 6.dp).size(20.dp))
+        Text(stringResource(label), textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+internal fun <T : Any> TrainerAnswerGrid(
+    choices: List<T>, answer: T?, label: (T) -> String, tag: (T) -> String, onAnswer: (T) -> Unit,
 ) {
-    choices.chunked(2).forEach { row ->
+    val colors = MaterialTheme.colorScheme
+    val columns = if (choices.size == 3) 3 else 2
+    choices.chunked(columns).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { choice ->
-                OutlinedButton(onClick = { onAnswer(choice) }, enabled = enabled,
+                val correct = choice == answer
+                OutlinedButton(onClick = { onAnswer(choice) }, enabled = answer == null,
+                    contentPadding = PaddingValues(8.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = colors.onBackground,
+                        disabledContainerColor = if (correct) colors.primary else colors.surfaceContainerHigh,
+                        disabledContentColor = if (correct) colors.onPrimary else colors.onSurfaceVariant,
+                    ),
                     shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag(tag(choice))) { Text(label(choice)) }
+                    modifier = Modifier.weight(1f).heightIn(min = 64.dp).testTag(tag(choice))) {
+                    Text(label(choice), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center,
+                        fontWeight = if (correct) FontWeight.Bold else FontWeight.Medium)
+                }
             }
-            repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
+            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
 
 @Composable
-internal fun TrainerFeedback(correct: Boolean, answer: String, tag: String) {
+internal fun TrainerPrompt(question: Int, correct: Boolean?, revealed: Boolean, answer: String, tag: String) {
+    val resolved = correct != null || revealed
     Text(
-        if (correct) stringResource(R.string.trainer_correct_answer, answer) else stringResource(R.string.trainer_incorrect, answer),
-        color = if (correct) MaterialTheme.colorScheme.primary else errorBackgroundColor(),
-        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }.testTag(tag),
+        when {
+            revealed -> stringResource(R.string.trainer_answer_revealed, answer)
+            correct == true -> stringResource(R.string.trainer_correct_answer, answer)
+            correct == false -> stringResource(R.string.trainer_incorrect, answer)
+            else -> stringResource(question)
+        },
+        color = when (correct) {
+            true -> MaterialTheme.colorScheme.primary
+            false -> errorBackgroundColor()
+            null -> MaterialTheme.colorScheme.onBackground
+        },
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }
+            .then(if (resolved) Modifier.testTag(tag) else Modifier),
         textAlign = TextAlign.Center,
     )
 }

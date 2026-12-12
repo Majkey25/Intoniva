@@ -28,7 +28,6 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -95,12 +94,13 @@ class MusicToolsScreenTest {
         }
 
         compose.onNodeWithTag("chord_root_grid").assertIsDisplayed()
+        compose.onNodeWithTag("chord_diagram").assertIsDisplayed()
         compose.onNodeWithTag("chord_root_11").assertIsDisplayed()
         compose.onNodeWithTag("chord_root_9").performClick()
         compose.onNodeWithTag("chord_quality_minor").performScrollTo().performClick()
 
         compose.onNodeWithTag("selected_chord_label").assertTextEquals("Am")
-        compose.onNodeWithTag("chord_diagram").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("chord_diagram").assertIsDisplayed()
         compose.runOnIdle { assertEquals(Chord(9, ChordQuality.MINOR), state.selectedChord) }
         compose.onNodeWithTag("song_tuning").assertDoesNotExist()
         compose.onNodeWithTag("chord_tuning_selector").performScrollTo().performClick()
@@ -132,35 +132,35 @@ class MusicToolsScreenTest {
     }
 
     @Test
-    fun bubbleSetupOpensHomeAndOffersFloatingControls() {
+    fun floatingControlsAreAvailableBeforeOpeningOptionalSystemBubbleHelp() {
         var openHomeCalls = 0
-        var showFloating by mutableStateOf(false)
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        var overlayAllowed by mutableStateOf(false)
+        var shows = 0
         compose.setContent {
             TuneItAllTheme {
                 AutoScrollScreen(
-                    overlayAllowed = false,
+                    overlayAllowed = overlayAllowed,
                     accessibilityEnabled = true,
                     speed = 15,
                     onSpeedChanged = {},
-                    onOpenOverlaySettings = {},
+                    onOpenOverlaySettings = { overlayAllowed = true },
                     onOpenAccessibilitySettings = {},
-                    onShowControls = {},
+                    onShowControls = { shows++ },
                     showAppBubbleInstructions = true,
-                    showFloatingControls = showFloating,
-                    onShowFloatingControls = { showFloating = true },
                     onOpenHome = { openHomeCalls++ },
                 )
             }
         }
 
-        compose.onNodeWithTag("auto_scroll_overlay_permission").assertDoesNotExist()
+        compose.onNodeWithTag("auto_scroll_overlay_permission").assertIsDisplayed()
+        compose.onNodeWithTag("auto_scroll_show_controls").assertIsNotEnabled()
+        compose.onNodeWithTag("auto_scroll_open_home").assertDoesNotExist()
+        compose.onNodeWithTag("auto_scroll_overlay_action").performClick()
+        compose.onNodeWithTag("auto_scroll_show_controls").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(1, shows) }
+        compose.onNodeWithTag("auto_scroll_system_bubble").performScrollTo().performClick()
         compose.onNodeWithTag("auto_scroll_open_home").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, openHomeCalls) }
-        compose.onNodeWithText(context.getString(R.string.auto_scroll_use_floating_controls))
-            .performScrollTo().performClick()
-        compose.onNodeWithTag("auto_scroll_overlay_permission").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("auto_scroll_show_controls").assertIsNotEnabled()
     }
 
     @Test

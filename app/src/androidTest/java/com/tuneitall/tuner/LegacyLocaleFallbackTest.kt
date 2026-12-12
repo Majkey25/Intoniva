@@ -1,10 +1,12 @@
 package com.tuneitall.tuner
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tuneitall.tuner.storage.UserPreferences
+import java.util.Locale
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
@@ -19,6 +21,19 @@ class LegacyLocaleFallbackTest {
     @After
     fun restoreSystemLanguage() {
         UserPreferences(context).appLanguage = AppLanguage.SYSTEM
+    }
+
+    @Test
+    fun automaticLanguageUsesDeviceResourcesWithEnglishFallback() {
+        UserPreferences(context).appLanguage = AppLanguage.SYSTEM
+        fun settingsIn(tag: String): String {
+            val configuration = Configuration(context.resources.configuration).apply {
+                setLocale(Locale.forLanguageTag(tag))
+            }
+            return localizedContext(context.createConfigurationContext(configuration)).getString(R.string.settings)
+        }
+        assertEquals("Nastavení", settingsIn("cs-CZ"))
+        assertEquals("Settings", settingsIn("ja-JP"))
     }
 
     @Test

@@ -15,7 +15,7 @@ analytics, tracking, onboarding, or network permission.
 
 Intoniva is free on [Google Play](https://play.google.com/store/apps/details?id=com.tuneitall.tuner).
 All features are free. There are no subscriptions or paid feature unlocks.
-Latest source version: `0.3.0-alpha.52`. The Play version can lag while
+Latest source version: `0.3.0-alpha.53`. The Play version can lag while
 Google reviews an update.
 
 ## Download
@@ -147,8 +147,9 @@ are not included.
 - **Learn chords:** choose supported guitar/ukulele tuning, pick roots and
   qualities from a grid, view diagrams, and listen to the chord. The first
   chord and Next are random, not a fixed chromatic sequence.
-- **Chord quiz:** hear a random chord, answer, and optionally reveal its diagram.
-  Consecutive questions do not repeat the same chord.
+- **Chord quiz:** each round shuffles the distinct chord sounds available for
+  your tuning. Compare chords with the same root or the same quality. After
+  answering, check the correct chord and open its diagram.
 - **Note banks:** keep separate Learning and Learned sets. Start with C, D and E,
   select any of the 12 pitch classes, or move notes to the Learned bank.
   Both sets stay on the device across restarts.
@@ -167,15 +168,17 @@ are not included.
 ### Hands-free auto-scroll
 
 - Scroll chord sheets in Intoniva or content in other Android apps.
-- On Android 17 with a supported launcher, open Auto-scroll in Intoniva and
-  tap Go to Home screen. Find the separate Auto-scroll icon on the home screen
+- Open **Auto-scroll** and allow accessibility gestures and display over other
+  apps. A bubble appears at the screen edge. Open your music, tap the bubble
+  and press **Start**. Tap it again to stop and reopen the controls.
+- **Close** dismisses the bubble. Select **Auto-scroll** again or tap
+  **Show bubble** to bring it back.
+- On Android 17 with a supported launcher, you can also use accessibility
+  gestures without overlay permission. Open **System bubble** in Auto-scroll
+  and tap **Go to Home screen**. Find the separate Auto-scroll icon on the home screen
   or in the app list. Touch and hold it, then choose Bubble. Open the app you
   want to scroll, tap Start in the bubble, then collapse it. Open the bubble
   again to stop scrolling.
-- If Bubble is unavailable, choose Use floating controls in Auto-scroll.
-  Start collapses the overlay to the screen edge. Tap the overlay bubble to
-  stop and reopen the controls.
-- Both modes require Accessibility. Floating controls also need overlay permission.
 - The Accessibility service sends swipe gestures only. It cannot retrieve
   window contents and does not read, store or transmit screen text.
 - Stop scrolling or dismiss the bubble when finished.
@@ -186,7 +189,9 @@ are not included.
 - Intoniva, Material You, Ocean, Ember, Iris, Slate, and Paper presets, plus custom colours.
 - Wallpaper colours on Android 12+, Material controls, custom corners, fonts, text size, high contrast, and black dark backgrounds.
 - Appearance changes stay on-device and apply immediately. Settings → General → Appearance → Themes and custom appearance.
-- System-default language or English, Czech, German, French and Spanish.
+- Intoniva follows the device language by default and falls back to English.
+  In **Settings → General**, choose English, Czech, German, French or Spanish,
+  or switch back to the device language.
 - One Settings destination, with General, Tuner and Metronome sections.
 - Expand language and appearance settings to see choices. Appearance groups mode, themes, custom colours, controls and text into separate expandable menus with icons.
 - Reference pitch, note notation and headstock layout are together in Settings → Tuner.
@@ -343,7 +348,8 @@ records rejected alternatives and the remaining accuracy limits.
   `java tools/RenderStoreIcon.java` from the repository root.
 - Icon source and ImageGen prompts: [assets/source/ICON.md](assets/source/ICON.md)
 - English and Czech store artwork uses 16 device captures of the production UI.
-  Capture provenance and checks: [October branding update](docs/store/2026-10-03-branding.md).
+  The [December Huawei captures](docs/store/source-captures/2026-12-12/) cover Chords, song analysis,
+  Trainer and Auto-scroll. The other screens come from the [October branding update](docs/store/2026-10-03-branding.md).
   Regenerate the 1080×1920 framed artwork with `java -Dfile.encoding=UTF-8 tools/RenderStoreScreenshots.java`.
 - English/Czech listings: `docs/store/`
 - Privacy policies: `docs/privacy/`

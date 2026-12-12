@@ -3,8 +3,11 @@ package com.tuneitall.tuner.ui
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +19,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyRow
@@ -108,15 +112,18 @@ fun ChordsScreen(
             .safeDrawingPadding()
             .testTag("chords_screen"),
     ) {
-        val compactChordBar = maxHeight < CHORD_DIAGRAM_HEIGHT + 256.dp * LocalDensity.current.fontScale
+        val fontScale = LocalDensity.current.fontScale
+        val compactChordBar = maxHeight < CHORD_DIAGRAM_HEIGHT + 256.dp * fontScale
+        val pinVoicing = maxHeight >= 480.dp && maxWidth >= 320.dp && fontScale <= 1.4f
+        val contentScroll = rememberScrollState()
         Column(Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .verticalScroll(rememberScrollState())
+                    .verticalScroll(contentScroll)
                     .padding(horizontal = 16.dp, vertical = 12.dp)
                     .testTag("chords_content"),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     stringResource(R.string.destination_chords),
@@ -124,24 +131,15 @@ fun ChordsScreen(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.semantics { heading() },
                 )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChordTab.entries.forEach { tab ->
-                        FilterChip(
-                            selected = state.tab == tab,
-                            onClick = { onTabSelected(tab) },
-                            label = {
-                                Text(stringResource(if (tab == ChordTab.LIBRARY) R.string.chords_library else R.string.song_chords))
-                            },
-                            colors = currentPlaneChipColors().copy(
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            ),
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("chord_tab_${tab.name.lowercase()}"),
-                        )
-                    }
-                }
+                MusicTabs(
+                    ChordTab.entries, state.tab,
+                    label = { stringResource(if (it == ChordTab.LIBRARY) R.string.chords_library else R.string.song_chords) },
+                    tag = { "chord_tab_${it.name.lowercase()}" },
+                    onSelected = onTabSelected,
+                )
                 if (state.tab == ChordTab.LIBRARY) {
                     TuningSelector(tunings, selectedTuning.id, onTuningSelected)
+                    if (!pinVoicing) ChordPreview(state.selectedChord, selectedTuning, notation, catalog)
                 } else if (state.analysisMode == SongAnalysisMode.CHORDS) {
                     Text(
                         "${instrumentName(arrangementTuning.instrument)} · ${arrangementTuning.name}",
@@ -150,13 +148,7 @@ fun ChordsScreen(
                     )
                 }
                 when (state.tab) {
-                    ChordTab.LIBRARY -> ChordLibrary(
-                        chord = state.selectedChord,
-                        tuning = selectedTuning,
-                        notation = notation,
-                        catalog = catalog,
-                        onChordSelected = onChordSelected,
-                    )
+                    ChordTab.LIBRARY -> ChordPicker(state.selectedChord, notation, onChordSelected = onChordSelected)
 
                     ChordTab.SONG -> SongChordPanel(
                         state = state,
@@ -174,6 +166,14 @@ fun ChordsScreen(
                 }
                 Spacer(Modifier.height(8.dp))
             }
+            if (state.tab == ChordTab.LIBRARY && pinVoicing) {
+                ChordPreview(
+                    state.selectedChord, selectedTuning, notation, catalog,
+                    // Auto-scroll swipes start over the fixed diagram on most phones.
+                    modifier = Modifier.scrollable(contentScroll, Orientation.Vertical, reverseDirection = true)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
             if (showCurrentChordBar) {
                 CurrentSongEventBar(
                     event = activeEvent,
@@ -188,6 +188,7 @@ fun ChordsScreen(
                     showDiagram = showDiagrams,
                     onShowDiagramChanged = { showDiagrams = it },
                     compact = compactChordBar,
+                    modifier = Modifier.scrollable(contentScroll, Orientation.Vertical, reverseDirection = true),
                 )
             }
         }
@@ -302,24 +303,51 @@ private fun CurrentSongEventBar(
 }
 
 @Composable
-private fun ChordLibrary(
+internal fun ChordPreview(
     chord: Chord,
     tuning: TuningPreset,
     notation: NoteNotation,
     catalog: ChordShapeCatalog,
-    onChordSelected: (Chord) -> Unit,
+    modifier: Modifier = Modifier,
+    labelTag: String = "selected_chord_label",
 ) {
-    ChordPicker(chord, notation, onChordSelected = onChordSelected)
-    Text(
-        formatChord(chord, notation),
-        style = MaterialTheme.typography.displaySmall,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.fillMaxWidth().testTag("selected_chord_label"),
-        textAlign = TextAlign.Center,
-    )
-    Text(chordQualityName(chord.quality), style = MaterialTheme.typography.titleMedium)
-    Text(stringResource(R.string.chord_voicing, tuning.name), style = MaterialTheme.typography.bodyMedium)
-    ChordDiagram(chord, tuning, notation, catalog, Modifier.fillMaxWidth())
+    Surface(modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer) {
+        BoxWithConstraints(Modifier.padding(12.dp), contentAlignment = Alignment.Center) {
+            val label = formatChord(chord, notation)
+            val stacked = maxWidth < 260.dp || LocalDensity.current.fontScale > 1.4f
+            val name: @Composable () -> Unit = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        label, Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag(labelTag),
+                        style = if (label.length > 4) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                    )
+                    Text(chordQualityName(chord.quality), style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
+                }
+            }
+            if (catalog.shape(tuning.id, chord) == null) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    name()
+                    Text(
+                        stringResource(if (catalog.supports(tuning.id)) R.string.chord_diagram_unavailable else R.string.chord_shape_standard_only),
+                        Modifier.testTag("chord_shape_unavailable"), textAlign = TextAlign.Center,
+                    )
+                }
+            } else if (stacked) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    name()
+                    ChordDiagram(chord, tuning, notation, catalog)
+                }
+            } else {
+                Row(Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { name() }
+                    ChordDiagram(chord, tuning, notation, catalog, diagramHeight = 188.dp)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -329,17 +357,19 @@ internal fun ChordPicker(
     isAvailable: (Chord) -> Boolean = { true },
     onChordSelected: (Chord) -> Unit,
 ) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        MusicChoiceGrid(
+            choices = (0..11).toList(), columns = if (maxWidth >= 328.dp && LocalDensity.current.fontScale <= 1.3f) 6 else 4,
+            selected = { chord.rootPitchClass == it },
+            label = { formatPitchClass(it, notation) },
+            tag = { "chord_root_$it" },
+            onSelected = { onChordSelected(chord.copy(rootPitchClass = it)) },
+            modifier = Modifier.testTag("chord_root_grid"),
+            enabled = { isAvailable(chord.copy(rootPitchClass = it)) },
+        )
+    }
     MusicChoiceGrid(
-        choices = (0..11).toList(), columns = 4,
-        selected = { chord.rootPitchClass == it },
-        label = { formatPitchClass(it, notation) },
-        tag = { "chord_root_$it" },
-        onSelected = { onChordSelected(chord.copy(rootPitchClass = it)) },
-        modifier = Modifier.testTag("chord_root_grid"),
-        enabled = { isAvailable(chord.copy(rootPitchClass = it)) },
-    )
-    MusicChoiceGrid(
-        choices = instructionalChordQualities, columns = 3,
+        choices = instructionalChordQualities, columns = if (LocalDensity.current.fontScale > 1.3f) 2 else 3,
         selected = { chord.quality == it },
         label = { formatChord(chord.copy(quality = it, bassPitchClass = null), notation) },
         tag = { "chord_quality_${it.name.lowercase()}" },
@@ -362,7 +392,7 @@ private fun SongModeSelector(selected: SongAnalysisMode, onSelected: (SongAnalys
                 selected = selected == mode,
                 colors = currentPlaneChipColors(),
                 onClick = { onSelected(mode) },
-                label = { Text(stringResource(label)) },
+                label = { Text(stringResource(label), Modifier.fillMaxWidth(), textAlign = TextAlign.Center) },
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("song_mode_${mode.name.lowercase()}"),
             )
         }
@@ -408,8 +438,6 @@ private fun SongChordPanel(
     onTransposeChanged: (Int) -> Unit,
     onClearSong: () -> Unit,
 ) {
-    val transposeDownDescription = stringResource(R.string.transpose_decrease)
-    val transposeUpDescription = stringResource(R.string.transpose_increase)
     if (state.fileName == null) {
         Text(
             stringResource(R.string.song_analysis_description),
@@ -442,29 +470,6 @@ private fun SongChordPanel(
             }
         }
     }
-    Text(
-        stringResource(
-            when (state.analysisMode) {
-                SongAnalysisMode.CHORDS -> R.string.song_detector_note
-                SongAnalysisMode.NOTES -> R.string.song_detector_notes_note
-                SongAnalysisMode.POWER -> R.string.song_detector_power_note
-            },
-        ),
-        style = MaterialTheme.typography.bodySmall,
-    )
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = onChooseAudio, modifier = Modifier.weight(1f).heightIn(min = 56.dp).testTag("choose_song")) {
-            Text(stringResource(if (state.fileName == null) R.string.import_audio else R.string.replace_audio))
-        }
-        if (state.fileName != null) {
-            OutlinedButton(
-                onClick = onClearSong,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("remove_song"),
-            ) {
-                Text(stringResource(R.string.remove_song))
-            }
-        }
-    }
     state.fileName?.let {
         Text(it, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("song_name"))
     }
@@ -483,8 +488,49 @@ private fun SongChordPanel(
                 .testTag("song_error_${error.name.lowercase()}"),
         )
     }
-    if (state.fileName == null) return
+    if (state.fileName != null) {
+        SongPlayback(state, notation, activeEvent, onPlayPause, onSeek, onTransposeChanged)
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val choose = Modifier.weight(1f).heightIn(min = 48.dp).testTag("choose_song")
+        if (state.fileName == null) {
+            Button(onClick = onChooseAudio, modifier = choose) { Text(stringResource(R.string.import_audio)) }
+        } else {
+            OutlinedButton(onClick = onChooseAudio, modifier = choose) {
+                Text(stringResource(R.string.replace_audio), textAlign = TextAlign.Center)
+            }
+            OutlinedButton(
+                onClick = onClearSong,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("remove_song"),
+            ) {
+                Text(stringResource(R.string.remove_song), textAlign = TextAlign.Center)
+            }
+        }
+    }
+    Text(
+        stringResource(
+            when (state.analysisMode) {
+                SongAnalysisMode.CHORDS -> R.string.song_detector_note
+                SongAnalysisMode.NOTES -> R.string.song_detector_notes_note
+                SongAnalysisMode.POWER -> R.string.song_detector_power_note
+            },
+        ),
+        color = mutedBackgroundColor(),
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
 
+@Composable
+private fun SongPlayback(
+    state: ChordUiState,
+    notation: NoteNotation,
+    activeEvent: SongEvent?,
+    onPlayPause: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onTransposeChanged: (Int) -> Unit,
+) {
+    val transposeDownDescription = stringResource(R.string.transpose_decrease)
+    val transposeUpDescription = stringResource(R.string.transpose_increase)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Center,
@@ -504,7 +550,8 @@ private fun SongChordPanel(
         }
         Text(
             stringResource(R.string.transpose) + " $transposeLabel",
-            modifier = Modifier.padding(horizontal = 16.dp).testTag("transpose_value"),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f).padding(horizontal = 4.dp).testTag("transpose_value"),
         )
         OutlinedButton(
             onClick = { onTransposeChanged(state.transposeSemitones + 1) },

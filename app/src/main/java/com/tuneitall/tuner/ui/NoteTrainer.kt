@@ -110,9 +110,11 @@ internal fun NoteTrainer(
             } else if (question == null) {
                 Text(stringResource(R.string.trainer_two_notes))
             } else {
-                Text(stringResource(R.string.trainer_note_question), style = MaterialTheme.typography.titleLarge)
+                val resolved = selected != null || revealed
+                TrainerPrompt(R.string.trainer_note_question, selected?.let { it == question.answerPitchClass },
+                    revealed, formatMidiNote(question.midiNote, notation), "trainer_note_feedback")
                 TrainerAnswerGrid(
-                    question.choices, selected == null && !revealed,
+                    question.choices, question.answerPitchClass.takeIf { resolved },
                     label = { formatPitchClass(it, notation) }, tag = { "trainer_note_answer_$it" },
                 ) { choice ->
                     if (selected == null && !revealed) {
@@ -123,17 +125,9 @@ internal fun NoteTrainer(
                         onRecord(choice == question.answerPitchClass)
                     }
                 }
-                selected?.let {
-                    TrainerFeedback(it == question.answerPitchClass,
-                        formatMidiNote(question.midiNote, notation), "trainer_note_feedback")
-                }
-                if (revealed) Text(
-                    stringResource(R.string.trainer_answer_revealed, formatMidiNote(question.midiNote, notation)),
-                    Modifier.testTag("trainer_note_feedback"), style = MaterialTheme.typography.titleMedium,
-                )
-                if (selected != null || revealed) {
+                if (resolved) {
                     TextButton(onClick = { onStop(); showComparison = true },
-                        modifier = Modifier.testTag("trainer_compare_notes")) { Text(stringResource(R.string.trainer_compare)) }
+                        modifier = Modifier.align(Alignment.CenterHorizontally).testTag("trainer_compare_notes")) { Text(stringResource(R.string.trainer_compare)) }
                 } else {
                     TextButton(
                         onClick = {
@@ -141,7 +135,7 @@ internal fun NoteTrainer(
                             first = question.answerPitchClass
                             second = sortedNotes.first { it != first }
                         },
-                        modifier = Modifier.testTag("trainer_note_reveal"),
+                        modifier = Modifier.align(Alignment.CenterHorizontally).testTag("trainer_note_reveal"),
                     ) { Text(stringResource(R.string.trainer_show_answer)) }
                 }
             }
@@ -159,10 +153,8 @@ internal fun NoteTrainer(
             }
             if (mode == TrainerMode.QUIZ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = { question?.let { onPlay(it.answerPitchClass) } }, enabled = question != null,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("trainer_note_play"),
-                    ) { Text(stringResource(R.string.trainer_play_note)) }
+                    TrainerPlayButton(R.string.trainer_play_note, Modifier.weight(1f).testTag("trainer_note_play"),
+                        enabled = question != null) { question?.let { onPlay(it.answerPitchClass) } }
                     OutlinedButton(
                         onClick = {
                             val nextSeed = Random.nextInt()
@@ -175,7 +167,7 @@ internal fun NoteTrainer(
                             onPlay(nextQuestion.answerPitchClass)
                         },
                         enabled = question != null,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("trainer_note_next"),
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("trainer_note_next"),
                     ) { Text(stringResource(R.string.trainer_next)) }
                 }
             }

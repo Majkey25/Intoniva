@@ -1,0 +1,3 @@
+Po udělení obou oprávnění se bublina automatického posouvání zobrazí sama. Posouvání zapnete tlačítkem Spustit a zastavíte klepnutím na bublinu.
+Při procházení akordů zůstává hmat viditelný. Kvíz střídá hratelné akordy v náhodném pořadí a stejný zvuk se v jednom kole neopakuje. Po odpovědi si můžete prohlédnout hmat.
+Plovoucí ovládání respektuje jazyk aplikace i na starších verzích Androidu.

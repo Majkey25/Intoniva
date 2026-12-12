@@ -292,7 +292,7 @@ class AppearanceScreenTest {
                     }
                     compose.waitUntil(5_000) { compose.onAllNodesWithTag(control).fetchSemanticsNodes().isNotEmpty() }
                     val node = compose.onNodeWithTag(control)
-                    if (destination != "trainer") node.performScrollTo()
+                    if (destination != "trainer" && destination != "chords") node.performScrollTo()
                     node.assertIsDisplayed()
                     compose.onNodeWithTag("bottom_label_$destination", useUnmergedTree = true).assertIsDisplayed()
                 }

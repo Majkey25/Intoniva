@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import com.tuneitall.tuner.R
 import com.tuneitall.tuner.storage.UserPreferences
 import com.tuneitall.tuner.ui.AutoScrollBubbleControls
+import com.tuneitall.tuner.ui.AutoScrollRoute
 import com.tuneitall.tuner.ui.theme.AppearanceSettings
 import com.tuneitall.tuner.ui.theme.ThemeMode
 import com.tuneitall.tuner.ui.theme.TuneItAllTheme
@@ -32,9 +33,10 @@ class AutoScrollBubbleActivity : ComponentActivity() {
         setContent {
             TuneItAllTheme(darkTheme = resolveDarkTheme(themeMode, isSystemInDarkTheme()), appearance = appearance) {
                 Surface(Modifier.fillMaxSize()) {
-                    AutoScrollBubbleControls(
+                    if (!inFloatingWindow) {
+                        AutoScrollRoute()
+                    } else AutoScrollBubbleControls(
                         taskId = taskId,
-                        inFloatingWindow = inFloatingWindow,
                         startWhenHidden = startWhenHidden,
                         onStart = {
                             if (AutoScrollAccessibilityService.instance != null) {

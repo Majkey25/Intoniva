@@ -46,12 +46,7 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
-        val context = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            newBase
-        } else {
-            localizedContext(newBase, UserPreferences(newBase).appLanguage)
-        }
-        super.attachBaseContext(context)
+        super.attachBaseContext(localizedContext(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -155,8 +150,9 @@ private fun TuneItAllRoot(
     }
 }
 
-private fun localizedContext(context: Context, language: AppLanguage): Context {
-    val languageTag = language.languageTag ?: return context
+internal fun localizedContext(context: Context): Context {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return context
+    val languageTag = UserPreferences(context).appLanguage.languageTag ?: return context
     val locale = Locale.forLanguageTag(languageTag)
     val configuration = Configuration(context.resources.configuration).apply {
         setLocale(locale)
