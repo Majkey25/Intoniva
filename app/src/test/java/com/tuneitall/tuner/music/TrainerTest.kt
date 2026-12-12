@@ -75,6 +75,47 @@ class TrainerTest {
     }
 
     @Test
+    fun `each chord question tests root or quality with the answer in varied positions`() {
+        val answer = Chord(4, ChordQuality.MINOR)
+        val rounds = (0..63).map { seed -> trainerChoices(answer, seed) }
+        assertTrue(rounds.all { choices ->
+            choices.all { it.rootPitchClass == answer.rootPitchClass } || choices.all { it.quality == answer.quality }
+        })
+        assertTrue(rounds.any { choices -> choices.all { it.quality == answer.quality } })
+        assertTrue(rounds.any { choices -> choices.all { it.rootPitchClass == answer.rootPitchClass } })
+        assertEquals((0..3).toSet(), rounds.map { it.indexOf(answer) }.toSet())
+    }
+
+    @Test
+    fun `practice covers each distinct sound once and only offers playable alternatives`() {
+        val catalog = ChordShapeCatalog.parse(
+            guitarJson = File("src/main/res/raw/chords_db_guitar.json").readText(),
+            ukuleleJson = File("src/main/res/raw/chords_db_ukulele.json").readText(),
+        )
+        for (tuningId in listOf("guitar-6-standard", "ukulele-standard")) {
+            val tuning = requireNotNull(TuningCatalog.byId(tuningId))
+            val voicings = trainerVoicings(tuning, catalog)
+            val sounds = voicings.values.toList()
+            val round = shuffledChordRound(sounds, random = Random(23))
+            assertEquals(sounds.toSet().size, round.size)
+            assertEquals(sounds.toSet(), round.map { sounds[it] }.toSet())
+            val next = shuffledChordRound(sounds, round.first(), Random(23))
+            assertTrue(sounds[round.first()] != sounds[next.first()])
+            for ((answer, heard) in voicings) {
+                repeat(64) { seed ->
+                    val choices = trainerChoices(answer, seed, heard, voicings)
+                    assertTrue(choices.all { it.quality == answer.quality } ||
+                        choices.all { it.rootPitchClass == answer.rootPitchClass })
+                    assertEquals(1, choices.count { it == answer })
+                    assertEquals(4, choices.map { voicings.getValue(it) }.toSet().size)
+                    assertEquals(4, choices.map { it.pitchClasses }.toSet().size)
+                    assertTrue(choices.none { it != answer && it.pitchClasses == heard })
+                }
+            }
+        }
+    }
+
+    @Test
     fun `quiz choices exclude pitch class equivalent chords`() {
         val answer = Chord(0, ChordQuality.MAJOR_SIXTH)
         repeat(256) { seed ->

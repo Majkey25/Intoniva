@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0-alpha.53, 2026-12-12
+
+* Show the floating bubble when you open Auto-scroll or finish granting both permissions. Press Start to scroll and tap the bubble to stop.
+* Keep the chord diagram visible while you browse fingerings. Swipes over the diagram now scroll the chord list.
+* Shuffle playable chords without repeating a sound in the same round. Compare chords with the same root or quality, then check the fingering.
+* Use your selected app language for floating controls on older Android versions. The default follows your device and falls back to English.
+
 ## 0.3.0-alpha.52, 2026-12-12
 
 * Fade out only clicks that have already started when you stop the metronome, even after a partial audio write.

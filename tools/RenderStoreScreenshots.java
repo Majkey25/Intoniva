@@ -25,9 +25,9 @@ public final class RenderStoreScreenshots {
     private static final Color BACKGROUND = new Color(0xF7, 0xF5, 0xF1);
     private static final Color TEXT = new Color(0x11, 0x13, 0x10);
     private static final Color SECONDARY = new Color(0x5F, 0x65, 0x60);
-    private static final Path CAPTURE_DIR = Path.of("docs", "store", "source-captures", "2026-10-03");
+    private static final Path CAPTURE_DIR = Path.of("docs", "store", "source-captures");
     private static final Path OUTPUT_DIR = Path.of("fastlane", "metadata", "android");
-    private static final Path REVIEW_DIR = Path.of(".reference", "tmp", "store-review-2026-10-03");
+    private static final Path REVIEW_DIR = Path.of(".reference", "tmp", "store-review-2026-12-12");
     private static final Path ICON_PATH = Path.of("docs", "assets", "icon.png");
 
     private static final Slide[] SLIDES = {
@@ -72,7 +72,7 @@ public final class RenderStoreScreenshots {
             Files.createDirectories(localeDir);
             List<BufferedImage> rendered = new ArrayList<>();
             for (Slide slide : SLIDES) {
-                BufferedImage capture = ImageIO.read(CAPTURE_DIR.resolve(locale.id).resolve(slide.output()).toFile());
+                BufferedImage capture = readCapture(locale, slide.output());
                 if (capture == null || capture.getWidth() != 1080 || capture.getHeight() < 1900) {
                     throw new IOException("Invalid device capture: " + slide.output());
                 }
@@ -93,6 +93,14 @@ public final class RenderStoreScreenshots {
             writeContactSheet(rendered, reviewDir);
             writeFeatureGraphic(locale, icon);
         }
+    }
+
+    private static BufferedImage readCapture(StoreLocale locale, String name) throws IOException {
+        String date = switch (name) {
+            case "5_chords.png", "6_song_chords.png", "7_trainer.png", "8_auto_scroll.png" -> "2026-12-12";
+            default -> "2026-10-03";
+        };
+        return ImageIO.read(CAPTURE_DIR.resolve(date).resolve(locale.id).resolve(name).toFile());
     }
 
     private static BufferedImage render(Slide slide, BufferedImage capture, BufferedImage icon, StoreLocale locale) {
@@ -174,7 +182,7 @@ public final class RenderStoreScreenshots {
 
     private static void writeFeatureGraphic(StoreLocale locale, BufferedImage icon) throws IOException {
         BufferedImage feature = new BufferedImage(1024, 500, BufferedImage.TYPE_INT_RGB);
-        BufferedImage capture = ImageIO.read(CAPTURE_DIR.resolve(locale.id).resolve("1_tuner.png").toFile());
+        BufferedImage capture = readCapture(locale, "1_tuner.png");
         Graphics2D graphics = feature.createGraphics();
         try {
             configure(graphics);

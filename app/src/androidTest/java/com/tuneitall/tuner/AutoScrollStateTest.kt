@@ -129,7 +129,8 @@ class AutoScrollStateTest {
                 AutoScrollAccessibilityService.updateSpeed(level)
             }
             SystemClock.sleep(GESTURE_SETTLE_MS)
-            val before = compose.runOnUiThread { scroll.value }
+            // Android dispatches real gestures while the Compose test clock is idle.
+            val before = compose.runOnIdle { scroll.value }
             Log.i(LOG_TAG, "speed=$level awaitingMovementFrom=$before")
             compose.waitUntil(timeoutMillis = 5_000L) { scroll.value > before }
             compose.runOnUiThread {
@@ -144,9 +145,9 @@ class AutoScrollStateTest {
             assertFalse(AutoScrollAccessibilityService.state.value.running)
         }
         SystemClock.sleep(GESTURE_SETTLE_MS)
-        val settled = compose.runOnUiThread { scroll.value }
+        val settled = compose.runOnIdle { scroll.value }
         SystemClock.sleep(GESTURE_SETTLE_MS)
-        compose.runOnUiThread {
+        compose.runOnIdle {
             assertEquals("A new batch moved content after Stop settled", settled, scroll.value)
             Log.i(LOG_TAG, "stoppedScroll=$settled laterScroll=${scroll.value}")
         }
@@ -162,9 +163,9 @@ class AutoScrollStateTest {
             assertTrue("Restart gesture was rejected", service.start(30))
         }
         compose.waitUntil(timeoutMillis = 5_000L) { scroll.value > 0 }
-        val first = compose.runOnUiThread { scroll.value }
+        val first = compose.runOnIdle { scroll.value }
         SystemClock.sleep(GESTURE_SETTLE_MS)
-        compose.runOnUiThread {
+        compose.runOnIdle {
             assertTrue("An old callback stopped the restarted run", AutoScrollAccessibilityService.state.value.running)
             assertTrue("The restarted run dispatched no further batch", scroll.value > first)
             Log.i(LOG_TAG, "restartFirstScroll=$first laterScroll=${scroll.value}")
@@ -211,9 +212,9 @@ class AutoScrollStateTest {
                     AutoScrollAccessibilityService.state.value.running,
                 )
             }
-            val settled = compose.runOnUiThread { scroll.value }
+            val settled = compose.runOnIdle { scroll.value }
             SystemClock.sleep(GESTURE_SETTLE_MS)
-            compose.runOnUiThread {
+            compose.runOnIdle {
                 assertEquals("A later batch moved content after permission revocation", settled, scroll.value)
             }
         } finally {

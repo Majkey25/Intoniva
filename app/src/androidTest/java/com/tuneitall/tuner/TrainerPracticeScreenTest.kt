@@ -49,6 +49,32 @@ class TrainerPracticeScreenTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
+    fun nextQuizQuestionPlaysOneOfTheChoicesAndScoresItOnlyOnce() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val catalog = ChordShapeCatalog.fromResources(context.resources)
+        val played = mutableListOf<Chord>()
+        val recorded = mutableListOf<Boolean>()
+        compose.setContent {
+            TuneItAllTheme {
+                ChordTrainer(TrainerMode.QUIZ, TuningCatalog.presets, NoteNotation.SHARPS,
+                    catalog, { recorded += it }, {}, { _, chord -> played += chord }, Modifier)
+            }
+        }
+        repeat(8) { index ->
+            compose.onNodeWithTag("trainer_next_question").performClick()
+            val label = formatChord(played.last(), NoteNotation.SHARPS)
+            val answer = compose.onNodeWithTag("trainer_answer_$label")
+            answer.performScrollTo().assertIsEnabled().performClick()
+            answer.assertIsNotEnabled()
+            compose.runOnIdle {
+                assertEquals(index + 1, recorded.size)
+                assertTrue(recorded.last())
+            }
+        }
+        assertEquals(8, played.distinct().size)
+    }
+
+    @Test
     fun resolvedChordQuestionsSurviveModeSwitchAndRestoration() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val restoration = StateRestorationTester(compose)
