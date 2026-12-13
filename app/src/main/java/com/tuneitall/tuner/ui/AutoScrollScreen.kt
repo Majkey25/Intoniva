@@ -30,7 +30,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -44,7 +43,6 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tuneitall.tuner.R
-import com.tuneitall.tuner.ui.theme.mutedBackgroundColor
 import com.tuneitall.tuner.autoscroll.AutoScrollOverlayService
 import com.tuneitall.tuner.autoscroll.AutoScrollAccessibilityService
 import com.tuneitall.tuner.autoscroll.AutoScrollPermissionState
@@ -56,19 +54,18 @@ import kotlin.math.roundToInt
 fun AutoScrollRoute() {
     val context = LocalContext.current
     val preferences = remember(context) { AutoScrollPreferences(context) }
-    var overlayAllowed by rememberSaveable { mutableStateOf(AutoScrollPermissionState.canDrawOverlays(context)) }
-    var accessibilityEnabled by rememberSaveable { mutableStateOf(AutoScrollPermissionState.isAccessibilityEnabled(context)) }
+    var overlayAllowed by remember { mutableStateOf(AutoScrollPermissionState.canDrawOverlays(context)) }
+    var accessibilityEnabled by remember { mutableStateOf(AutoScrollPermissionState.isAccessibilityEnabled(context)) }
     val scrollState by AutoScrollAccessibilityService.state.collectAsStateWithLifecycle()
     val speed = scrollState.speed ?: preferences.speed
     var disclosureAccepted by remember { mutableStateOf(preferences.disclosureAccepted) }
     val controlsVisible by AutoScrollOverlayService.visible.collectAsStateWithLifecycle()
 
     LifecycleResumeEffect(context) {
-        val wasReady = overlayAllowed && accessibilityEnabled
         overlayAllowed = AutoScrollPermissionState.canDrawOverlays(context)
         accessibilityEnabled = AutoScrollPermissionState.isAccessibilityEnabled(context)
-        if (!wasReady && overlayAllowed && accessibilityEnabled) {
-            AutoScrollOverlayService.showIfReady(context)
+        if (controlsVisible && (!overlayAllowed || !accessibilityEnabled)) {
+            context.stopService(Intent(context, AutoScrollOverlayService::class.java))
         }
         disclosureAccepted = preferences.disclosureAccepted
         AutoScrollAccessibilityService.updateSpeed(preferences.speed)
@@ -78,6 +75,7 @@ fun AutoScrollRoute() {
     AutoScrollScreen(
         overlayAllowed = overlayAllowed,
         accessibilityEnabled = accessibilityEnabled,
+        accessibilityConnected = scrollState.connected,
         disclosureAccepted = disclosureAccepted,
         speed = speed,
         onSpeedChanged = {
@@ -103,15 +101,10 @@ fun AutoScrollRoute() {
             if (controlsVisible) {
                 context.stopService(Intent(context, AutoScrollOverlayService::class.java))
             } else {
-                AutoScrollOverlayService.showIfReady(context)
+                AutoScrollOverlayService.show(context)
             }
         },
         controlsVisible = controlsVisible,
-        running = scrollState.running,
-        showAppBubbleInstructions = LocalResources.current.getBoolean(R.bool.auto_scroll_app_bubbles),
-        onOpenHome = {
-            context.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))
-        },
     )
 }
 
@@ -126,10 +119,8 @@ fun AutoScrollScreen(
     onOpenAccessibilitySettings: () -> Unit,
     onDisclosureAccepted: () -> Unit = {},
     onShowControls: () -> Unit,
-    showAppBubbleInstructions: Boolean = false,
     controlsVisible: Boolean = false,
-    running: Boolean = false,
-    onOpenHome: () -> Unit = {},
+    accessibilityConnected: Boolean = accessibilityEnabled,
 ) {
     val decreaseSpeedDescription = stringResource(R.string.auto_scroll_decrease_speed)
     val increaseSpeedDescription = stringResource(R.string.auto_scroll_increase_speed)
@@ -148,18 +139,32 @@ fun AutoScrollScreen(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.semantics { heading() },
         )
-        Text(stringResource(R.string.auto_scroll_description), style = MaterialTheme.typography.bodyMedium)
-        AutoScrollAccessibilityPermission(
-            accessibilityEnabled, disclosureAccepted, onDisclosureAccepted, onOpenAccessibilitySettings,
-        )
-        PermissionRow(
-            title = stringResource(R.string.auto_scroll_overlay_permission),
-            granted = overlayAllowed,
-            action = stringResource(R.string.auto_scroll_allow_overlay),
-            onClick = onOpenOverlaySettings,
-            tag = "auto_scroll_overlay_permission",
-            actionTag = "auto_scroll_overlay_action",
-        )
+        val permissionsGranted = overlayAllowed && accessibilityEnabled
+        if (!permissionsGranted || !accessibilityConnected) {
+            AutoScrollAccessibilityPermission(
+                accessibilityEnabled, accessibilityConnected, disclosureAccepted,
+                onDisclosureAccepted, onOpenAccessibilitySettings,
+            )
+        }
+        if (!permissionsGranted) {
+            PermissionRow(
+                title = stringResource(R.string.auto_scroll_overlay_permission),
+                granted = overlayAllowed,
+                action = stringResource(R.string.auto_scroll_allow_overlay),
+                onClick = onOpenOverlaySettings,
+                tag = "auto_scroll_overlay_permission",
+                actionTag = "auto_scroll_overlay_action",
+            )
+        }
+        Button(
+            onClick = onShowControls,
+            enabled = controlsVisible || permissionsGranted,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("auto_scroll_show_controls"),
+        ) {
+            Icon(painterResource(R.drawable.ic_auto_scroll), null, Modifier.padding(end = 8.dp).size(24.dp))
+            val label = if (controlsVisible) R.string.auto_scroll_close_bubble else R.string.auto_scroll_show_controls
+            Text(stringResource(label))
+        }
         Text(
             stringResource(R.string.auto_scroll_speed),
             modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -193,98 +198,6 @@ fun AutoScrollScreen(
             ) { Text("+") }
         }
         AutoScrollSpeedSlider(speed, onSpeedChanged)
-        Button(
-            onClick = onShowControls,
-            enabled = controlsVisible || (overlayAllowed && accessibilityEnabled && !running),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("auto_scroll_show_controls"),
-        ) {
-            Icon(painterResource(R.drawable.ic_auto_scroll), null, Modifier.padding(end = 8.dp).size(24.dp))
-            Text(stringResource(when {
-                controlsVisible -> R.string.auto_scroll_close_bubble
-                running -> R.string.auto_scroll_running
-                else -> R.string.auto_scroll_show_controls
-            }))
-        }
-        Text(
-            stringResource(R.string.auto_scroll_privacy_note),
-            style = MaterialTheme.typography.bodySmall,
-            color = mutedBackgroundColor(),
-        )
-        if (showAppBubbleInstructions) {
-            var expanded by rememberSaveable { mutableStateOf(false) }
-            TextButton(
-                onClick = { expanded = !expanded },
-                modifier = Modifier.align(Alignment.CenterHorizontally).testTag("auto_scroll_system_bubble"),
-            ) {
-                Text(stringResource(R.string.auto_scroll_system_bubble))
-                Icon(painterResource(R.drawable.ic_expand_more), null)
-            }
-            if (expanded) {
-                Text(stringResource(R.string.auto_scroll_bubble_instructions))
-                OutlinedButton(
-                    onClick = onOpenHome,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("auto_scroll_open_home"),
-                ) {
-                    Text(stringResource(R.string.auto_scroll_open_home))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun AutoScrollBubbleControls(
-    taskId: Int,
-    startWhenHidden: Boolean,
-    onStart: () -> Unit,
-    onStop: () -> Unit,
-) {
-    val context = LocalContext.current
-    val preferences = remember(context) { AutoScrollPreferences(context) }
-    var accessibilityEnabled by remember { mutableStateOf(AutoScrollPermissionState.isAccessibilityEnabled(context)) }
-    var disclosureAccepted by remember { mutableStateOf(preferences.disclosureAccepted) }
-    val state by AutoScrollAccessibilityService.state.collectAsStateWithLifecycle()
-    val speed = state.speed ?: preferences.speed
-    val active = state.bubbleTaskId == taskId || startWhenHidden
-    LifecycleResumeEffect(context) {
-        accessibilityEnabled = AutoScrollPermissionState.isAccessibilityEnabled(context)
-        disclosureAccepted = preferences.disclosureAccepted
-        onPauseOrDispose { }
-    }
-
-    Column(
-        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(
-            stringResource(R.string.auto_scroll_title),
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.semantics { heading() },
-        )
-        if (!accessibilityEnabled) {
-            AutoScrollAccessibilityPermission(
-                enabled = false,
-                disclosureAccepted = disclosureAccepted,
-                onDisclosureAccepted = {
-                    preferences.disclosureAccepted = true
-                    disclosureAccepted = true
-                },
-                onOpenSettings = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-            )
-        }
-        if (startWhenHidden) Text(stringResource(R.string.auto_scroll_bubble_hide_to_start))
-        Text(stringResource(R.string.auto_scroll_speed_level, speed))
-        AutoScrollSpeedSlider(speed) {
-            preferences.speed = it
-            AutoScrollAccessibilityService.updateSpeed(it)
-        }
-        Button(
-            onClick = if (active) onStop else onStart,
-            enabled = active || accessibilityEnabled,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) {
-            Text(stringResource(if (active) R.string.auto_scroll_stop else R.string.auto_scroll_start))
-        }
     }
 }
 
@@ -307,6 +220,7 @@ private fun AutoScrollSpeedSlider(speed: Int, onSpeedChanged: (Int) -> Unit) {
 @Composable
 private fun AutoScrollAccessibilityPermission(
     enabled: Boolean,
+    connected: Boolean,
     disclosureAccepted: Boolean,
     onDisclosureAccepted: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -342,10 +256,13 @@ private fun AutoScrollAccessibilityPermission(
             modifier = Modifier.testTag("auto_scroll_disclosure"),
         )
     }
+    val reconnect = enabled && !connected
     PermissionRow(
-        title = stringResource(R.string.auto_scroll_accessibility_permission),
-        granted = enabled,
-        action = stringResource(R.string.auto_scroll_enable_accessibility),
+        title = stringResource(
+            if (reconnect) R.string.auto_scroll_reconnect else R.string.auto_scroll_accessibility_permission,
+        ),
+        granted = enabled && connected,
+        action = stringResource(if (reconnect) R.string.settings else R.string.auto_scroll_enable_accessibility),
         onClick = { if (disclosureAccepted) onOpenSettings() else showDisclosure = true },
         tag = "auto_scroll_accessibility_permission",
         actionTag = "auto_scroll_accessibility_action",

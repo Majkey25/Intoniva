@@ -132,35 +132,36 @@ class MusicToolsScreenTest {
     }
 
     @Test
-    fun floatingControlsAreAvailableBeforeOpeningOptionalSystemBubbleHelp() {
-        var openHomeCalls = 0
+    fun grantingLastPermissionReplacesSetupWithDirectBubbleAction() {
         var overlayAllowed by mutableStateOf(false)
+        var connected by mutableStateOf(false)
         var shows = 0
         compose.setContent {
             TuneItAllTheme {
                 AutoScrollScreen(
                     overlayAllowed = overlayAllowed,
                     accessibilityEnabled = true,
+                    accessibilityConnected = connected,
+                    disclosureAccepted = true,
                     speed = 15,
                     onSpeedChanged = {},
                     onOpenOverlaySettings = { overlayAllowed = true },
-                    onOpenAccessibilitySettings = {},
+                    onOpenAccessibilitySettings = { connected = true },
                     onShowControls = { shows++ },
-                    showAppBubbleInstructions = true,
-                    onOpenHome = { openHomeCalls++ },
                 )
             }
         }
 
         compose.onNodeWithTag("auto_scroll_overlay_permission").assertIsDisplayed()
         compose.onNodeWithTag("auto_scroll_show_controls").assertIsNotEnabled()
-        compose.onNodeWithTag("auto_scroll_open_home").assertDoesNotExist()
         compose.onNodeWithTag("auto_scroll_overlay_action").performClick()
-        compose.onNodeWithTag("auto_scroll_show_controls").performScrollTo().performClick()
+        compose.onNodeWithTag("auto_scroll_show_controls").assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(1, shows) }
-        compose.onNodeWithTag("auto_scroll_system_bubble").performScrollTo().performClick()
-        compose.onNodeWithTag("auto_scroll_open_home").performScrollTo().performClick()
-        compose.runOnIdle { assertEquals(1, openHomeCalls) }
+        compose.onNodeWithTag("auto_scroll_accessibility_action").performClick()
+        compose.onNodeWithTag("auto_scroll_accessibility_permission").assertDoesNotExist()
+        compose.onNodeWithTag("auto_scroll_overlay_permission").assertDoesNotExist()
+        compose.onNodeWithTag("auto_scroll_show_controls").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(2, shows) }
     }
 
     @Test

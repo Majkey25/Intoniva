@@ -15,7 +15,7 @@ analytics, tracking, onboarding, or network permission.
 
 Intoniva is free on [Google Play](https://play.google.com/store/apps/details?id=com.tuneitall.tuner).
 All features are free. There are no subscriptions or paid feature unlocks.
-Latest source version: `0.3.0-alpha.53`. The Play version can lag while
+Latest source version: `0.3.0-alpha.54`. The Play version can lag while
 Google reviews an update.
 
 ## Download
@@ -169,16 +169,11 @@ are not included.
 
 - Scroll chord sheets in Intoniva or content in other Android apps.
 - Open **Auto-scroll** and allow accessibility gestures and display over other
-  apps. A bubble appears at the screen edge. Open your music, tap the bubble
-  and press **Start**. Tap it again to stop and reopen the controls.
-- **Close** dismisses the bubble. Select **Auto-scroll** again or tap
-  **Show bubble** to bring it back.
-- On Android 17 with a supported launcher, you can also use accessibility
-  gestures without overlay permission. Open **System bubble** in Auto-scroll
-  and tap **Go to Home screen**. Find the separate Auto-scroll icon on the home screen
-  or in the app list. Touch and hold it, then choose Bubble. Open the app you
-  want to scroll, tap Start in the bubble, then collapse it. Open the bubble
-  again to stop scrolling.
+  apps. Tap **Show bubble** to put the floating control on the right edge.
+- Open your music, tap the bubble and press **Start**. Tap the bubble again
+  to stop. Drag it to either edge to keep the music visible.
+- **Hide** folds the controls back into the bubble. **Close** dismisses it
+  until you tap **Show bubble** again.
 - The Accessibility service sends swipe gestures only. It cannot retrieve
   window contents and does not read, store or transmit screen text.
 - Stop scrolling or dismiss the bubble when finished.
@@ -349,7 +344,8 @@ records rejected alternatives and the remaining accuracy limits.
 - Icon source and ImageGen prompts: [assets/source/ICON.md](assets/source/ICON.md)
 - English and Czech store artwork uses 16 device captures of the production UI.
   The [December Huawei captures](docs/store/source-captures/2026-12-12/) cover Chords, song analysis,
-  Trainer and Auto-scroll. The other screens come from the [October branding update](docs/store/2026-10-03-branding.md).
+  and Trainer. The [Auto-scroll captures](docs/store/source-captures/2026-12-13/) come from an Android 16 emulator.
+  The other screens come from the [October branding update](docs/store/2026-10-03-branding.md).
   Regenerate the 1080×1920 framed artwork with `java -Dfile.encoding=UTF-8 tools/RenderStoreScreenshots.java`.
 - English/Czech listings: `docs/store/`
 - Privacy policies: `docs/privacy/`
