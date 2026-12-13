@@ -1,6 +1,6 @@
 # Security policy
 
-The latest Intoniva `0.3.x` prerelease is the only supported line.
+The supported Intoniva line is `0.3.x`. Use the latest stable release.
 
 Do not disclose a vulnerability in a public issue. After the repository is
 published, use its private GitHub Security Advisory form. Include the affected

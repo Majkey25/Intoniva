@@ -3,7 +3,7 @@
 # Intoniva
 
 [![Android CI](https://github.com/Majkey25/Intoniva/actions/workflows/android.yml/badge.svg)](https://github.com/Majkey25/Intoniva/actions/workflows/android.yml)
-[![Release](https://img.shields.io/github/v/release/Majkey25/Intoniva?include_prereleases&sort=semver)](https://github.com/Majkey25/Intoniva/releases)
+[![Release](https://img.shields.io/github/v/release/Majkey25/Intoniva)](https://github.com/Majkey25/Intoniva/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Majkey25/Intoniva/total)](https://github.com/Majkey25/Intoniva/releases)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/Majkey25/Intoniva/releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-native-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
@@ -15,18 +15,21 @@ analytics, tracking, onboarding, or network permission.
 
 Intoniva is free on [Google Play](https://play.google.com/store/apps/details?id=com.tuneitall.tuner).
 All features are free. There are no subscriptions or paid feature unlocks.
-Latest source version: `0.3.0-alpha.54`. The Play version can lag while
+Latest source version: `0.3.0`. The Play version can lag while
 Google reviews an update.
 
 ## Download
 
 [Google Play: free download](https://play.google.com/store/apps/details?id=com.tuneitall.tuner)
 
-[![Download Intoniva APK](https://img.shields.io/badge/Download-Intoniva_APK-111111?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Majkey25/Intoniva/releases)
+[![Download Intoniva APK](https://img.shields.io/badge/Download-Intoniva_APK-111111?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Majkey25/Intoniva/releases/latest)
 
-Open the newest GitHub release and choose the APK under Assets. Its SHA-256
-checksum is listed alongside it. The debug-signed testing APK supports Android
-8.0 and newer. Android may ask for permission to install it from GitHub.
+Choose the APK under **Assets** in the latest stable GitHub release. Its SHA-256
+checksum is listed alongside it. The APK supports Android 8.0 and newer.
+
+Use the same download source for updates. The stable GitHub APK, earlier
+debug-signed previews and Google Play installs have different signatures.
+Switching between them requires a fresh install and can erase local app data.
 
 ## Features
 
