@@ -21,13 +21,12 @@ import kotlinx.coroutines.flow.asStateFlow
 data class AutoScrollState(
     val running: Boolean = false,
     val speed: Int? = null,
-    val bubbleTaskId: Int? = null,
+    val connected: Boolean = false,
 )
 
 class AutoScrollAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var running = false
-    private var bubbleTaskId: Int? = null
     private var runGeneration = 0L
     private var speedLevel = AutoScrollSpeed.DEFAULT_LEVEL
     private val nextBatch = Runnable(::dispatchNextBatch)
@@ -55,17 +54,15 @@ class AutoScrollAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         unregisterReceiver(screenOffReceiver)
         stop()
-        if (instance === this) instance = null
+        if (instance === this) {
+            instance = null
+            mutableState.value = mutableState.value.copy(connected = false)
+        }
         super.onDestroy()
     }
 
-    fun start(speed: Int): Boolean = startRun(speed, taskId = null)
-
-    fun startFromBubble(speed: Int, taskId: Int): Boolean = startRun(speed, taskId)
-
-    private fun startRun(speed: Int, taskId: Int?): Boolean {
+    fun start(speed: Int): Boolean {
         stop()
-        bubbleTaskId = taskId
         speedLevel = AutoScrollSpeed.clamp(speed)
         running = true
         publishState()
@@ -75,24 +72,15 @@ class AutoScrollAccessibilityService : AccessibilityService() {
     fun stop() {
         runGeneration++
         running = false
-        bubbleTaskId = null
         handler.removeCallbacks(nextBatch)
         publishState()
-    }
-
-    fun stopOverlay() {
-        if (bubbleTaskId == null) stop()
-    }
-
-    fun stopBubble(taskId: Int) {
-        if (bubbleTaskId == taskId) stop()
     }
 
     private fun dispatchNextBatch(): Boolean {
         if (!running) return false
         val screenAvailable = getSystemService(PowerManager::class.java).isInteractive &&
             !getSystemService(KeyguardManager::class.java).isKeyguardLocked
-        if (!screenAvailable || (bubbleTaskId == null && !AutoScrollPermissionState.canDrawOverlays(this))) {
+        if (!screenAvailable || !AutoScrollPermissionState.canDrawOverlays(this)) {
             stop()
             return false
         }
@@ -133,7 +121,7 @@ class AutoScrollAccessibilityService : AccessibilityService() {
     }
 
     private fun publishState() {
-        if (instance === this) mutableState.value = AutoScrollState(running, speedLevel, bubbleTaskId)
+        if (instance === this) mutableState.value = AutoScrollState(running, speedLevel, connected = true)
     }
 
     companion object {

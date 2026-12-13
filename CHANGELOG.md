@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0-alpha.54, 2026-12-13
+
+* Tap **Show bubble** in Auto-scroll to place a larger floating control halfway down the right edge. Opening the tab alone leaves the bubble closed.
+* Use the same control on all Android versions. The extra Android 17 launcher icon and Home screen instructions are gone.
+* If Android disconnects the gesture service, Auto-scroll offers a shortcut to Accessibility settings.
+
 ## 0.3.0-alpha.53, 2026-12-12
 
 * Show the floating bubble when you open Auto-scroll or finish granting both permissions. Press Start to scroll and tap the bubble to stop.

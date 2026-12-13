@@ -19,13 +19,11 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel as composeViewModel
-import com.tuneitall.tuner.autoscroll.AutoScrollOverlayService
 import com.tuneitall.tuner.model.TuningCatalog
 import com.tuneitall.tuner.model.TuningPreset
 import com.tuneitall.tuner.music.ChordShapeCatalog
@@ -83,7 +81,6 @@ fun TuneItAllApp(
     trainerViewModel: TrainerViewModel? = null,
 ) {
     val resources = LocalResources.current
-    val context = LocalContext.current
     var chordCatalog by remember(resources) { mutableStateOf<ChordShapeCatalog?>(null) }
     val tunings = remember(state.customTunings) { TuningCatalog.presets + state.customTunings }
     var screen by rememberSaveable { mutableStateOf(AppScreen.Tuner) }
@@ -134,10 +131,7 @@ fun TuneItAllApp(
                             PrimaryDestination.TUNER -> AppScreen.Tuner
                             PrimaryDestination.METRONOME -> AppScreen.Metronome
                             PrimaryDestination.CHORDS -> AppScreen.Chords
-                            PrimaryDestination.AUTO_SCROLL -> {
-                                AutoScrollOverlayService.showIfReady(context)
-                                AppScreen.AutoScroll
-                            }
+                            PrimaryDestination.AUTO_SCROLL -> AppScreen.AutoScroll
                             PrimaryDestination.TRAINER -> AppScreen.Trainer
                         }
                     },

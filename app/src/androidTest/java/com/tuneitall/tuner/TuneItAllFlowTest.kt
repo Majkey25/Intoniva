@@ -1,12 +1,15 @@
 package com.tuneitall.tuner
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
+import android.app.UiAutomation
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -61,6 +64,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import com.tuneitall.tuner.audio.DetectionSensitivity
 import com.tuneitall.tuner.audio.AudioInputCapabilities
 import com.tuneitall.tuner.audio.AudioInputSource
@@ -614,27 +618,49 @@ class TuneItAllFlowTest {
     }
 
     @Test
-    fun autoScrollTabShowsAndClosesControlsWithoutStartingGestures() {
+    fun showBubbleOpensRealControlsAndCanBeRepeatedWithoutStartingGestures() {
         check(context.packageName.endsWith(".qa"))
         assumeTrue(AutoScrollPermissionState.canDrawOverlays(context) &&
             AutoScrollPermissionState.isAccessibilityEnabled(context))
-        val viewModel = TunerViewModel(ApplicationProvider.getApplicationContext())
-        composeRule.setContent {
-            TuneItAllTheme {
-                TuneItAllApp(state(), viewModel, {}, {}, AppLanguage.SYSTEM, {})
-            }
+        val automation = InstrumentationRegistry.getInstrumentation()
+            .getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        val info = automation.serviceInfo
+        val originalFlags = info.flags
+        fun control(description: Int): AccessibilityNodeInfo? {
+            val label = context.getString(description)
+            return automation.windows.asSequence().mapNotNull { it.root }
+                .filter { it.packageName == context.packageName }
+                .flatMap { it.findAccessibilityNodeInfosByText(label) }
+                .firstOrNull { it.isVisibleToUser && it.contentDescription == label }
         }
         try {
-            composeRule.onNodeWithTag("bottom_item_auto_scroll").performClick()
-            composeRule.waitUntil(5_000) { AutoScrollOverlayService.visible.value }
-            assertFalse(AutoScrollAccessibilityService.state.value.running)
-            composeRule.onNodeWithTag("auto_scroll_show_controls").performScrollTo().performClick()
-            composeRule.waitUntil(5_000) { !AutoScrollOverlayService.visible.value }
-            composeRule.onNodeWithTag("bottom_item_chords").performClick()
-            composeRule.onNodeWithTag("bottom_item_auto_scroll").performClick()
-            composeRule.waitUntil(5_000) { AutoScrollOverlayService.visible.value }
-            assertFalse(AutoScrollAccessibilityService.state.value.running)
+            automation.serviceInfo = info.apply {
+                flags = originalFlags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            val viewModel = TunerViewModel(ApplicationProvider.getApplicationContext())
+            composeRule.setContent {
+                TuneItAllTheme {
+                    TuneItAllApp(state(), viewModel, {}, {}, AppLanguage.SYSTEM, {})
+                }
+            }
+            repeat(2) {
+                composeRule.onNodeWithTag("bottom_item_auto_scroll").performClick()
+                val action = composeRule.onNodeWithTag("auto_scroll_show_controls").performScrollTo()
+                action.assertTextEquals(context.getString(R.string.auto_scroll_show_controls)).performClick()
+                composeRule.waitUntil(5_000) { control(R.string.auto_scroll_open_controls) != null }
+                assertFalse(AutoScrollAccessibilityService.state.value.running)
+                assertTrue(requireNotNull(control(R.string.auto_scroll_open_controls))
+                    .performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                composeRule.waitUntil(5_000) { control(R.string.auto_scroll_move_controls) != null }
+                assertFalse(AutoScrollAccessibilityService.state.value.running)
+                action.assertTextEquals(context.getString(R.string.auto_scroll_close_bubble)).performClick()
+                composeRule.waitUntil(5_000) {
+                    !AutoScrollOverlayService.visible.value && control(R.string.auto_scroll_move_controls) == null
+                }
+                composeRule.onNodeWithTag("bottom_item_chords").performClick()
+            }
         } finally {
+            automation.serviceInfo = info.apply { flags = originalFlags }
             context.stopService(Intent(context, AutoScrollOverlayService::class.java))
             composeRule.waitUntil(5_000) { !AutoScrollOverlayService.visible.value }
         }
