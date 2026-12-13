@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0, 2026-12-13
+
+* Download the first stable Intoniva APK from GitHub. It includes the Auto-scroll changes from 0.3.0-alpha.54.
+* Tap **Show bubble** to open the floating control directly from Intoniva. Tap the bubble and press **Start** to scroll, then tap it again to stop.
+
 ## 0.3.0-alpha.54, 2026-12-13
 
 * Tap **Show bubble** in Auto-scroll to place a larger floating control halfway down the right edge. Opening the tab alone leaves the bubble closed.
