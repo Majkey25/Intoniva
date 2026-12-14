@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1, 2026-12-14
+
+* Start and stop Auto-scroll or change speed directly from the floating icons.
+* Drag any icon to move the controls. Drop it on the × at the bottom to stop scrolling and close them.
+
 ## 0.3.0, 2026-12-13
 
 * Download the first stable Intoniva APK from GitHub. It includes the Auto-scroll changes from 0.3.0-alpha.54.

@@ -1,0 +1,2 @@
+V Posouvání klepněte na Zobrazit plovoucí ikony. Přímo na nich můžete posouvání spustit, zastavit i změnit rychlost.
+Tažením za libovolnou ikonu přesunete celé ovládání. Přetažením na křížek dole posouvání zastavíte a ikony zavřete.

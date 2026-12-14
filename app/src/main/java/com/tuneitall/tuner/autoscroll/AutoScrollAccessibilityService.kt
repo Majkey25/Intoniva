@@ -11,6 +11,7 @@ import android.graphics.Path
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityEvent
 import androidx.core.content.ContextCompat
@@ -28,6 +29,7 @@ class AutoScrollAccessibilityService : AccessibilityService() {
     private val handler = Handler(Looper.getMainLooper())
     private var running = false
     private var runGeneration = 0L
+    private var lastCancelledAt = -1L
     private var speedLevel = AutoScrollSpeed.DEFAULT_LEVEL
     private val nextBatch = Runnable(::dispatchNextBatch)
     private val screenOffReceiver = object : BroadcastReceiver() {
@@ -71,10 +73,14 @@ class AutoScrollAccessibilityService : AccessibilityService() {
 
     fun stop() {
         runGeneration++
+        lastCancelledAt = -1L
         running = false
         handler.removeCallbacks(nextBatch)
         publishState()
     }
+
+    // A real touch can cancel Android's injected swipe before the overlay receives ACTION_DOWN.
+    fun cancelledDuringTouch(downTime: Long): Boolean = lastCancelledAt >= downTime
 
     private fun dispatchNextBatch(): Boolean {
         if (!running) return false
@@ -111,7 +117,10 @@ class AutoScrollAccessibilityService : AccessibilityService() {
                 }
 
                 override fun onCancelled(gestureDescription: GestureDescription?) {
-                    if (generation == runGeneration) stop()
+                    if (generation == runGeneration) {
+                        stop()
+                        lastCancelledAt = SystemClock.uptimeMillis()
+                    }
                 }
             },
             null,

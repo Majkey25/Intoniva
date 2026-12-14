@@ -39,7 +39,7 @@ Features:
 - Common chord qualities, inversions, and exact or simplified acoustic arrangements for Standard E guitar
 - Chord and single-note ear training with local scoring
 - Chord learning and quiz modes with generated audio and local scoring
-- Hands-free Auto-scroll with floating Start, Stop, Hide, and speed controls
+- Floating icons to start and stop Auto-scroll and adjust its speed
 - System-default, English, Czech, German, French, and Spanish interfaces
 
 Song analysis provides estimates. Dense mixes can be ambiguous; results may

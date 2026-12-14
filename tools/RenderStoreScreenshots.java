@@ -27,7 +27,7 @@ public final class RenderStoreScreenshots {
     private static final Color SECONDARY = new Color(0x5F, 0x65, 0x60);
     private static final Path CAPTURE_DIR = Path.of("docs", "store", "source-captures");
     private static final Path OUTPUT_DIR = Path.of("fastlane", "metadata", "android");
-    private static final Path REVIEW_DIR = Path.of(".reference", "tmp", "store-review-2026-12-13");
+    private static final Path REVIEW_DIR = Path.of(".reference", "tmp", "store-review-2026-12-14");
     private static final Path ICON_PATH = Path.of("docs", "assets", "icon.png");
 
     private static final Slide[] SLIDES = {
@@ -97,7 +97,7 @@ public final class RenderStoreScreenshots {
 
     private static BufferedImage readCapture(StoreLocale locale, String name) throws IOException {
         String date = switch (name) {
-            case "8_auto_scroll.png" -> "2026-12-13";
+            case "8_auto_scroll.png" -> "2026-12-14";
             case "5_chords.png", "6_song_chords.png", "7_trainer.png" -> "2026-12-12";
             default -> "2026-10-03";
         };

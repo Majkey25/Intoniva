@@ -618,7 +618,7 @@ class TuneItAllFlowTest {
     }
 
     @Test
-    fun showBubbleOpensRealControlsAndCanBeRepeatedWithoutStartingGestures() {
+    fun floatingIconsOpenDirectlyAndCanBeDismissedWithoutStartingGestures() {
         check(context.packageName.endsWith(".qa"))
         assumeTrue(AutoScrollPermissionState.canDrawOverlays(context) &&
             AutoScrollPermissionState.isAccessibilityEnabled(context))
@@ -643,20 +643,23 @@ class TuneItAllFlowTest {
                     TuneItAllApp(state(), viewModel, {}, {}, AppLanguage.SYSTEM, {})
                 }
             }
-            repeat(2) {
+            repeat(2) { attempt ->
                 composeRule.onNodeWithTag("bottom_item_auto_scroll").performClick()
                 val action = composeRule.onNodeWithTag("auto_scroll_show_controls").performScrollTo()
                 action.assertTextEquals(context.getString(R.string.auto_scroll_show_controls)).performClick()
-                composeRule.waitUntil(5_000) { control(R.string.auto_scroll_open_controls) != null }
+                composeRule.waitUntil(5_000) { control(R.string.auto_scroll_start) != null }
                 assertFalse(AutoScrollAccessibilityService.state.value.running)
-                assertTrue(requireNotNull(control(R.string.auto_scroll_open_controls))
-                    .performAction(AccessibilityNodeInfo.ACTION_CLICK))
-                composeRule.waitUntil(5_000) { control(R.string.auto_scroll_move_controls) != null }
-                assertFalse(AutoScrollAccessibilityService.state.value.running)
-                action.assertTextEquals(context.getString(R.string.auto_scroll_close_bubble)).performClick()
-                composeRule.waitUntil(5_000) {
-                    !AutoScrollOverlayService.visible.value && control(R.string.auto_scroll_move_controls) == null
+                action.assertTextEquals(context.getString(R.string.auto_scroll_close_controls))
+                if (attempt == 0) {
+                    assertTrue(requireNotNull(control(R.string.auto_scroll_start))
+                        .performAction(AccessibilityNodeInfo.ACTION_DISMISS))
+                } else {
+                    action.performClick()
                 }
+                composeRule.waitUntil(5_000) {
+                    !AutoScrollOverlayService.visible.value && control(R.string.auto_scroll_start) == null
+                }
+                assertFalse(AutoScrollAccessibilityService.state.value.running)
                 composeRule.onNodeWithTag("bottom_item_chords").performClick()
             }
         } finally {

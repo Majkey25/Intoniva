@@ -6,7 +6,10 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.os.UserManager
 import android.util.Log
+import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
+import android.view.inspector.WindowInspector
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,8 +26,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tuneitall.tuner.autoscroll.AutoScrollAccessibilityService
+import com.tuneitall.tuner.autoscroll.AutoScrollOverlayService
 import com.tuneitall.tuner.autoscroll.AutoScrollPermissionState
 import com.tuneitall.tuner.autoscroll.AutoScrollPreferences
 import com.tuneitall.tuner.ui.AutoScrollRoute
@@ -115,6 +120,42 @@ class AutoScrollStateTest {
         assertEquals("fast", stored.getString("speed", null))
         assertEquals(1, stored.getInt("disclosure_accepted", 0))
         assertEquals(77L, stored.getLong("qa_untouched", 0L))
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = 29)
+    fun floatingStopHandlesClicksAndInterruptedTouchesWithoutRestarting() {
+        activeGestureService()
+        val scroll = showScrollFixture()
+        try {
+            compose.runOnIdle { AutoScrollOverlayService.show(context) }
+            compose.waitUntil(5_000) { AutoScrollOverlayService.visible.value }
+            val toggle = compose.runOnIdle {
+                WindowInspector.getGlobalWindowViews().firstNotNullOf { it.findViewById<View>(R.id.autoScrollStartStop) }
+            }
+            compose.runOnUiThread { assertTrue(toggle.performClick()) }
+            compose.waitUntil(5_000) { scroll.value > 0 }
+            compose.runOnUiThread {
+                assertTrue(AutoScrollAccessibilityService.state.value.running)
+                assertTrue(toggle.performClick())
+                assertFalse(AutoScrollAccessibilityService.state.value.running)
+                assertTrue(toggle.performClick())
+                assertTrue(AutoScrollAccessibilityService.state.value.running)
+                val down = SystemClock.uptimeMillis()
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                    val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, 12f, 12f, 0)
+                    try {
+                        assertTrue(toggle.dispatchTouchEvent(event))
+                        assertFalse(AutoScrollAccessibilityService.state.value.running)
+                    } finally {
+                        event.recycle()
+                    }
+                }
+            }
+        } finally {
+            context.stopService(android.content.Intent(context, AutoScrollOverlayService::class.java))
+            compose.waitUntil(5_000) { !AutoScrollOverlayService.visible.value }
+        }
     }
 
     @Test
