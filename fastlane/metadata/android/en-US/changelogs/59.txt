@@ -1,0 +1,2 @@
+Tap Show floating icons in Auto-scroll. Start, stop and adjust the speed without opening a separate panel.
+Drag any icon to move the controls. Drop it on the × at the bottom to stop scrolling and close them.

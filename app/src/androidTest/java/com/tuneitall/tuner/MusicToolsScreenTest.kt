@@ -132,7 +132,7 @@ class MusicToolsScreenTest {
     }
 
     @Test
-    fun grantingLastPermissionReplacesSetupWithDirectBubbleAction() {
+    fun grantingLastPermissionReplacesSetupWithFloatingIconsAction() {
         var overlayAllowed by mutableStateOf(false)
         var connected by mutableStateOf(false)
         var shows = 0

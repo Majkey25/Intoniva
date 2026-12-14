@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 
 class AutoScrollOverlayPositioningTest {
     @Test
-    fun `panel remains inside screen margins`() {
+    fun `icons remain inside screen margins`() {
         assertEquals(12, AutoScrollOverlayPositioning.clampX(-40, 1_080, 240, 12))
         assertEquals(828, AutoScrollOverlayPositioning.clampX(1_000, 1_080, 240, 12))
         assertEquals(12, AutoScrollOverlayPositioning.clampY(-40, 1_920, 180, 12))
@@ -13,8 +13,19 @@ class AutoScrollOverlayPositioningTest {
     }
 
     @Test
-    fun `bubble snaps to nearest edge`() {
-        assertEquals(0, AutoScrollOverlayPositioning.snapBubbleToEdge(100, 1_080, 52))
-        assertEquals(1_028, AutoScrollOverlayPositioning.snapBubbleToEdge(700, 1_080, 52))
+    fun `icons snap to the nearest edge even after rotation`() {
+        assertEquals(0, AutoScrollOverlayPositioning.snapToEdge(100, 1_080, 52))
+        assertEquals(1_028, AutoScrollOverlayPositioning.snapToEdge(700, 1_080, 52))
+        assertEquals(0, AutoScrollOverlayPositioning.snapToEdge(700, 1_920, 52))
+    }
+
+    @Test
+    fun `release must land in the circle and not just in its bounding box`() {
+        with(AutoScrollOverlayPositioning) {
+            assertEquals(true, insideDismissTarget(0f, 0f, 50f))
+            assertEquals(true, insideDismissTarget(-30f, 40f, 50f))
+            assertEquals(false, insideDismissTarget(30f, -41f, 50f))
+            assertEquals(false, insideDismissTarget(0f, 51f, 50f))
+        }
     }
 }

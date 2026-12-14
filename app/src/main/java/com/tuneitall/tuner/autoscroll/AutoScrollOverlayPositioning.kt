@@ -11,6 +11,9 @@ object AutoScrollOverlayPositioning {
         return y.coerceIn(margin, maxY)
     }
 
-    fun snapBubbleToEdge(x: Int, screenWidth: Int, bubbleWidth: Int): Int =
-        if (x + bubbleWidth / 2 < screenWidth / 2) 0 else (screenWidth - bubbleWidth).coerceAtLeast(0)
+    fun snapToEdge(x: Int, screenWidth: Int, width: Int): Int =
+        if (x + width / 2 < screenWidth / 2) 0 else (screenWidth - width).coerceAtLeast(0)
+
+    fun insideDismissTarget(dx: Float, dy: Float, radius: Float): Boolean =
+        dx * dx + dy * dy <= radius * radius
 }

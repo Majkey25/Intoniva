@@ -162,8 +162,15 @@ fun AutoScrollScreen(
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("auto_scroll_show_controls"),
         ) {
             Icon(painterResource(R.drawable.ic_auto_scroll), null, Modifier.padding(end = 8.dp).size(24.dp))
-            val label = if (controlsVisible) R.string.auto_scroll_close_bubble else R.string.auto_scroll_show_controls
+            val label = if (controlsVisible) R.string.auto_scroll_close_controls else R.string.auto_scroll_show_controls
             Text(stringResource(label))
+        }
+        if (controlsVisible) {
+            Text(
+                stringResource(R.string.auto_scroll_drag_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Text(
             stringResource(R.string.auto_scroll_speed),
