@@ -20,6 +20,21 @@ class AutoScrollOverlayPositioningTest {
     }
 
     @Test
+    fun `top edge forms a row that tolerates drift but undocks when pulled down`() {
+        with(AutoScrollOverlayPositioning) {
+            assertEquals(true, dockAtTop(-150, 12, 24, horizontal = false))
+            assertEquals(true, dockAtTop(36, 12, 24, horizontal = false))
+            assertEquals(false, dockAtTop(37, 12, 24, horizontal = false))
+            assertEquals(true, dockAtTop(60, 12, 24, horizontal = true))
+            assertEquals(false, dockAtTop(61, 12, 24, horizontal = true))
+            val columnTop = columnY(61 + 56 / 2, 780, 180, 12, 24)
+            assertEquals(false, dockAtTop(columnTop, 12, 24, horizontal = false))
+            assertEquals(300, columnY(390, 780, 180, 12, 24))
+            assertEquals(588, columnY(780, 780, 180, 12, 24))
+        }
+    }
+
+    @Test
     fun `release must land in the circle and not just in its bounding box`() {
         with(AutoScrollOverlayPositioning) {
             assertEquals(true, insideDismissTarget(0f, 0f, 50f))

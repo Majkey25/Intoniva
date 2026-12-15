@@ -297,7 +297,7 @@
     <string name="auto_scroll_notification_channel">Desplazamiento automático</string>
     <string name="auto_scroll_notification_title">Desplazamiento automático de Intoniva</string>
     <string name="auto_scroll_notification_text">Los controles flotantes de desplazamiento están activos</string>
-    <string name="auto_scroll_drag_hint">Arrastra cualquier icono para mover los controles. Suéltalo sobre la × de abajo para cerrarlos.</string>
+    <string name="auto_scroll_drag_hint">Arrastra un icono arriba para formar una fila, al lateral para formar una columna o a la × para cerrar.</string>
     <string name="auto_scroll_start">Iniciar</string>
     <string name="auto_scroll_stop">Detener</string>
     <string name="auto_scroll_close">Cerrar</string>

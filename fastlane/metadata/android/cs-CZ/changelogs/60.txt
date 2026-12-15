@@ -1,0 +1,3 @@
+V Posouvání najdete tlačítko Zobrazit plovoucí ikony pod nastavením rychlosti.
+Přetáhněte ikony k hornímu okraji a seřadí se vedle sebe. U bočního okraje budou opět pod sebou.
+Červený křížek je menší, ale plocha pro zavření ikon zůstává stejně velká.

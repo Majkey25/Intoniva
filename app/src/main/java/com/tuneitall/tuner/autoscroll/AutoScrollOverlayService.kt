@@ -60,6 +60,7 @@ class AutoScrollOverlayService : Service() {
     private lateinit var preferences: AutoScrollPreferences
     private var icons: LinearLayout? = null
     private lateinit var params: WindowManager.LayoutParams
+    private lateinit var dockSize: Point
     private var drag: Drag? = null
     private var dismissTarget: FrameLayout? = null
     private val targetLocation = IntArray(2)
@@ -119,10 +120,14 @@ class AutoScrollOverlayService : Service() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val view = icons ?: return
-        val right = (drag?.startX ?: params.x) > 0
-        val y = drag?.startY ?: params.y
+        val size = screenSize()
+        val centerX = (drag?.startX ?: params.x) + params.width / 2
+        val centerY = (drag?.startY ?: params.y) + params.height / 2
         clearDrag()
-        placeIcons(view, right, y)
+        placeIcons(
+            view, size, centerX * size.x / dockSize.x.coerceAtLeast(1),
+            centerY * size.y / dockSize.y.coerceAtLeast(1), view.orientation == LinearLayout.HORIZONTAL,
+        )
         styleIcons(view)
         update(view, params)
     }
@@ -130,8 +135,9 @@ class AutoScrollOverlayService : Service() {
     private fun showIcons() {
         val view = inflate(R.layout.auto_scroll_overlay) as LinearLayout
         icons = view
-        params = baseLayoutParams(dp(ICON_WIDTH_DP), WindowManager.LayoutParams.WRAP_CONTENT)
-        placeIcons(view, right = true)
+        val size = screenSize()
+        params = baseLayoutParams(0, 0)
+        placeIcons(view, size, size.x, size.y / 2, top = false)
         styleIcons(view)
         bindIcons(view)
         render()
@@ -139,17 +145,26 @@ class AutoScrollOverlayService : Service() {
         animateIn(view)
     }
 
-    private fun placeIcons(view: View, right: Boolean, y: Int? = null) {
-        val size = screenSize()
-        params.width = dp(ICON_WIDTH_DP)
-        view.measure(
-            View.MeasureSpec.makeMeasureSpec(params.width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(size.y, View.MeasureSpec.AT_MOST),
-        )
-        params.x = if (right) (size.x - params.width).coerceAtLeast(0) else 0
-        params.y = AutoScrollOverlayPositioning.clampY(
-            y ?: (size.y - view.measuredHeight) / 2, size.y, view.measuredHeight, dp(OVERLAY_MARGIN_DP),
-        )
+    private fun placeIcons(view: LinearLayout, size: Point, centerX: Int, centerY: Int, top: Boolean) {
+        dockSize = size
+        val margin = dp(OVERLAY_MARGIN_DP)
+        view.orientation = if (top) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        val natural = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        view.measure(natural, natural)
+        if (top && view.measuredWidth > size.x) {
+            view.orientation = LinearLayout.VERTICAL
+            view.measure(natural, natural)
+        }
+        params.width = view.measuredWidth
+        params.height = view.measuredHeight
+        val x = centerX - params.width / 2
+        if (view.orientation == LinearLayout.HORIZONTAL) {
+            params.x = AutoScrollOverlayPositioning.clampX(x, size.x, params.width, 0)
+            params.y = margin
+        } else {
+            params.x = AutoScrollOverlayPositioning.snapToEdge(x, size.x, params.width)
+            params.y = AutoScrollOverlayPositioning.columnY(centerY, size.y, params.height, margin, dp(TOP_SNAP_DP))
+        }
     }
 
     private fun bindIcons(view: LinearLayout) {
@@ -306,14 +321,17 @@ class AutoScrollOverlayService : Service() {
                     highlightTarget(view, overTarget)
                 }
                 val x = touch.startX + dx.toInt()
-                params.x = if (released) {
-                    AutoScrollOverlayPositioning.snapToEdge(x, touch.size.x, params.width)
+                val y = touch.startY + dy.toInt()
+                if (released) {
+                    // Change shape only on release so the control stays under the dragging finger.
+                    val top = AutoScrollOverlayPositioning.dockAtTop(
+                        y, dp(OVERLAY_MARGIN_DP), dp(TOP_SNAP_DP), view.orientation == LinearLayout.HORIZONTAL,
+                    )
+                    placeIcons(view, touch.size, x + params.width / 2, y + params.height / 2, top)
                 } else {
-                    AutoScrollOverlayPositioning.clampX(x, touch.size.x, params.width, 0)
+                    params.x = AutoScrollOverlayPositioning.clampX(x, touch.size.x, params.width, 0)
+                    params.y = AutoScrollOverlayPositioning.clampY(y, touch.size.y, params.height, dp(OVERLAY_MARGIN_DP))
                 }
-                params.y = AutoScrollOverlayPositioning.clampY(
-                    touch.startY + dy.toInt(), touch.size.y, view.height, dp(OVERLAY_MARGIN_DP),
-                )
                 update(view, params)
             }
 
@@ -346,11 +364,12 @@ class AutoScrollOverlayService : Service() {
         val cross = ImageView(view.context).apply {
             setImageResource(R.drawable.ic_auto_scroll_dismiss)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            val padding = dp(24)
+            val padding = dp(18)
             setPadding(padding, padding, padding, padding)
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL }
         }
-        target.addView(cross, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        // Keep the drop area forgiving even when the visible cross is small.
+        target.addView(cross, FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER))
         dismissTarget = target
         val layout = baseLayoutParams(dp(TARGET_SIZE_DP), dp(TARGET_SIZE_DP)).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
@@ -542,7 +561,7 @@ class AutoScrollOverlayService : Service() {
         private const val NOTIFICATION_CHANNEL = "auto_scroll"
         private const val NOTIFICATION_ID = 2201
         private const val OVERLAY_MARGIN_DP = 12
-        private const val ICON_WIDTH_DP = 56
+        private const val TOP_SNAP_DP = 24
         private const val TARGET_SIZE_DP = 88
     }
 }

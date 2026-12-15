@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2, 2026-12-15
+
+* Choose a speed, then tap **Show floating icons** below the slider.
+* Drag the controls to the top for a horizontal row or back to either side for a vertical column.
+* The red × takes up less space while you drag. Its drop area stays the same size.
+
 ## 0.3.1, 2026-12-14
 
 * Start and stop Auto-scroll or change speed directly from the floating icons.

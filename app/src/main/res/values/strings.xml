@@ -292,7 +292,7 @@
     <string name="auto_scroll_notification_channel">Auto-scroll</string>
     <string name="auto_scroll_notification_title">Intoniva auto-scroll</string>
     <string name="auto_scroll_notification_text">Floating scrolling controls are active</string>
-    <string name="auto_scroll_drag_hint">Drag any icon to move the controls. Drop it on the × at the bottom to close them.</string>
+    <string name="auto_scroll_drag_hint">Drag any icon to the top for a row, to the side for a column, or to the × to close.</string>
     <string name="auto_scroll_start">Start</string>
     <string name="auto_scroll_stop">Stop</string>
     <string name="auto_scroll_close">Close</string>

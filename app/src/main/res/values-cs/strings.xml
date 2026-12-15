@@ -302,7 +302,7 @@
     <string name="auto_scroll_notification_channel">Automatické posouvání</string>
     <string name="auto_scroll_notification_title">Automatické posouvání Intoniva</string>
     <string name="auto_scroll_notification_text">Plovoucí ovládací prvky posouvání jsou aktivní</string>
-    <string name="auto_scroll_drag_hint">Tažením za libovolnou ikonu přesunete celé ovládání. Přetažením na křížek dole ho zavřete.</string>
+    <string name="auto_scroll_drag_hint">Přetažením nahoru se ikony seřadí vedle sebe, u bočního okraje pod sebe. Přetažením na × je zavřete.</string>
     <string name="auto_scroll_start">Spustit</string>
     <string name="auto_scroll_stop">Zastavit</string>
     <string name="auto_scroll_close">Zavřít</string>

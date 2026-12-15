@@ -292,7 +292,7 @@
     <string name="auto_scroll_notification_channel">Auto-Scroll</string>
     <string name="auto_scroll_notification_title">Intoniva Auto-Scroll</string>
     <string name="auto_scroll_notification_text">Schwebende Scroll-Steuerung ist aktiv</string>
-    <string name="auto_scroll_drag_hint">Ziehe ein Symbol, um die Steuerung zu verschieben. Ziehe es zum Schließen auf das × unten.</string>
+    <string name="auto_scroll_drag_hint">Ziehe ein Symbol nach oben für eine Reihe, zur Seite für eine Spalte oder zum Schließen auf das ×.</string>
     <string name="auto_scroll_start">Start</string>
     <string name="auto_scroll_stop">Stopp</string>
     <string name="auto_scroll_close">Schließen</string>

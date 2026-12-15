@@ -297,7 +297,7 @@
     <string name="auto_scroll_notification_channel">Défilement automatique</string>
     <string name="auto_scroll_notification_title">Défilement automatique Intoniva</string>
     <string name="auto_scroll_notification_text">Les commandes flottantes de défilement sont actives</string>
-    <string name="auto_scroll_drag_hint">Faites glisser une icône pour déplacer les commandes. Déposez-la sur la croix en bas pour les fermer.</string>
+    <string name="auto_scroll_drag_hint">Faites glisser une icône en haut pour une rangée, sur le côté pour une colonne ou sur la croix × pour fermer.</string>
     <string name="auto_scroll_start">Démarrer</string>
     <string name="auto_scroll_stop">Arrêter</string>
     <string name="auto_scroll_close">Fermer</string>

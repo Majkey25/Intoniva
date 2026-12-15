@@ -124,6 +124,55 @@ class AutoScrollStateTest {
 
     @Test
     @SdkSuppress(minSdkVersion = 29)
+    fun floatingIconsFormARowAtTheTopAndReturnToAColumnBelowIt() {
+        // Moving the window requires the two permissions, but never dispatches a swipe.
+        assumeTrue(AutoScrollPermissionState.canDrawOverlays(context) &&
+            AutoScrollPermissionState.isAccessibilityEnabled(context))
+        showScrollFixture()
+        try {
+            compose.runOnIdle { AutoScrollOverlayService.show(context) }
+            compose.waitUntil(5_000) { AutoScrollOverlayService.visible.value }
+            val toggle = compose.runOnIdle {
+                WindowInspector.getGlobalWindowViews().firstNotNullOf { it.findViewById<View>(R.id.autoScrollStartStop) }
+            }
+            val minus = toggle.rootView.findViewById<View>(R.id.autoScrollMinus)
+            fun dragBy(dy: Float, dx: Float = 0f, end: Int = MotionEvent.ACTION_UP) {
+                compose.runOnUiThread {
+                    val origin = IntArray(2)
+                    toggle.getLocationOnScreen(origin)
+                    val startX = origin[0] + toggle.width / 2f
+                    val startY = origin[1] + toggle.height / 2f
+                    val down = SystemClock.uptimeMillis()
+                    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, end)) {
+                        val x = if (action == MotionEvent.ACTION_DOWN) startX else startX + dx
+                        val y = if (action == MotionEvent.ACTION_DOWN) startY else startY + dy
+                        val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+                        try {
+                            assertTrue(toggle.dispatchTouchEvent(event))
+                        } finally {
+                            event.recycle()
+                        }
+                    }
+                }
+            }
+            val display = context.resources.displayMetrics
+            dragBy(-display.heightPixels.toFloat())
+            compose.waitUntil(5_000) { toggle.top == minus.top && toggle.left != minus.left }
+            dragBy(display.heightPixels / 2f, end = MotionEvent.ACTION_CANCEL)
+            compose.runOnIdle { assertEquals(toggle.top, minus.top) }
+            dragBy(60f * display.density)
+            compose.waitUntil(5_000) { toggle.left == minus.left && toggle.top < minus.top }
+            dragBy(0f, dx = -display.widthPixels * 0.8f)
+            compose.runOnIdle { assertTrue(toggle.top < minus.top) }
+            assertFalse(AutoScrollAccessibilityService.state.value.running)
+        } finally {
+            context.stopService(android.content.Intent(context, AutoScrollOverlayService::class.java))
+            compose.waitUntil(5_000) { !AutoScrollOverlayService.visible.value }
+        }
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = 29)
     fun floatingStopHandlesClicksAndInterruptedTouchesWithoutRestarting() {
         activeGestureService()
         val scroll = showScrollFixture()
