@@ -1,0 +1,3 @@
+Show floating icons is now below the speed slider in Auto-scroll.
+Drag the icons to the top to line them up horizontally. Pull them down to either side to stack them vertically.
+The red × is smaller and just as easy to drop the icons on.

@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -137,7 +138,7 @@ fun AutoScrollScreen(
             stringResource(R.string.auto_scroll_title),
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.semantics { heading() },
+            modifier = Modifier.heightIn(min = 48.dp).semantics { heading() },
         )
         val permissionsGranted = overlayAllowed && accessibilityEnabled
         if (!permissionsGranted || !accessibilityConnected) {
@@ -154,22 +155,6 @@ fun AutoScrollScreen(
                 onClick = onOpenOverlaySettings,
                 tag = "auto_scroll_overlay_permission",
                 actionTag = "auto_scroll_overlay_action",
-            )
-        }
-        Button(
-            onClick = onShowControls,
-            enabled = controlsVisible || permissionsGranted,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("auto_scroll_show_controls"),
-        ) {
-            Icon(painterResource(R.drawable.ic_auto_scroll), null, Modifier.padding(end = 8.dp).size(24.dp))
-            val label = if (controlsVisible) R.string.auto_scroll_close_controls else R.string.auto_scroll_show_controls
-            Text(stringResource(label))
-        }
-        if (controlsVisible) {
-            Text(
-                stringResource(R.string.auto_scroll_drag_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         Text(
@@ -205,6 +190,24 @@ fun AutoScrollScreen(
             ) { Text("+") }
         }
         AutoScrollSpeedSlider(speed, onSpeedChanged)
+        Button(
+            onClick = onShowControls,
+            enabled = controlsVisible || permissionsGranted,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("auto_scroll_show_controls"),
+        ) {
+            Icon(painterResource(R.drawable.ic_auto_scroll), null, Modifier.padding(end = 8.dp).size(24.dp))
+            val label = if (controlsVisible) R.string.auto_scroll_close_controls else R.string.auto_scroll_show_controls
+            Text(stringResource(label))
+        }
+        if (controlsVisible) {
+            Text(
+                stringResource(R.string.auto_scroll_drag_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 48.dp),
+            )
+        }
     }
 }
 

@@ -160,6 +160,9 @@ class MusicToolsScreenTest {
         compose.onNodeWithTag("auto_scroll_accessibility_action").performClick()
         compose.onNodeWithTag("auto_scroll_accessibility_permission").assertDoesNotExist()
         compose.onNodeWithTag("auto_scroll_overlay_permission").assertDoesNotExist()
+        val slider = compose.onNodeWithTag("auto_scroll_speed_slider").fetchSemanticsNode().boundsInRoot
+        val show = compose.onNodeWithTag("auto_scroll_show_controls").fetchSemanticsNode().boundsInRoot
+        assertTrue("The floating icons action should follow the speed slider", show.top >= slider.bottom)
         compose.onNodeWithTag("auto_scroll_show_controls").assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(2, shows) }
     }

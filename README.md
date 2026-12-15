@@ -15,7 +15,7 @@ analytics, tracking, onboarding, or network permission.
 
 Intoniva is free on [Google Play](https://play.google.com/store/apps/details?id=com.tuneitall.tuner).
 All features are free. There are no subscriptions or paid feature unlocks.
-Latest source version: `0.3.1`. The Play version can lag while
+Latest source version: `0.3.2`. The Play version can lag while
 Google reviews an update.
 
 ## Download
@@ -172,10 +172,11 @@ are not included.
 
 - Scroll chord sheets in Intoniva or content in other Android apps.
 - Open **Auto-scroll** and allow accessibility gestures and display over other
-  apps. Tap **Show floating icons** to place the controls on the right edge.
+  apps. Choose a speed and tap **Show floating icons** below the slider.
 - Open your music. Tap **▶** to start, **■** to stop and **+** or **−** to
   adjust the speed.
-- Drag any icon to either edge. Drop it on the **×** at the bottom to stop
+- Drag any icon to the top edge for a horizontal row. Pull it down to either
+  side for a vertical column. Drop it on the **×** at the bottom to stop
   scrolling and close the controls. You can also close them from Auto-scroll
   or the notification.
 - The Accessibility service sends swipe gestures only. It cannot retrieve
@@ -347,7 +348,7 @@ records rejected alternatives and the remaining accuracy limits.
 - Icon source and ImageGen prompts: [assets/source/ICON.md](assets/source/ICON.md)
 - English and Czech store artwork uses 16 device captures of the production UI.
   The [December Huawei captures](docs/store/source-captures/2026-12-12/) cover Chords, song analysis,
-  and Trainer. The [Auto-scroll captures](docs/store/source-captures/2026-12-14/) come from an Android 16 emulator.
+  and Trainer. The [Auto-scroll captures](docs/store/source-captures/2026-12-15/) come from a Huawei YAL-L21 running Android 10.
   The other screens come from the [October branding update](docs/store/2026-10-03-branding.md).
   Regenerate the 1080×1920 framed artwork with `java -Dfile.encoding=UTF-8 tools/RenderStoreScreenshots.java`.
 - English/Czech listings: `docs/store/`
