@@ -224,6 +224,24 @@ are not included.
 
 ## Architecture
 
+### Follow one note
+
+Pluck a string and let it ring. Two settings affect different parts of the reading. Sensitivity matters when the note drops out. Needle stability matters when the pitch is detected but the display moves too quickly.
+
+```mermaid
+flowchart TD
+    Mic["AudioRecord samples"] --> YIN["YIN pitch candidates"]
+    YIN --> Track["Track pitch across frames"]
+    Track --> Target["Select a target note"]
+    Ref["Reference pitch and tuning"] --> Target
+    Target --> Cents["Measure error in cents"]
+    Cents --> Display["Smooth the needle"]
+```
+
+Start with [YinPitchDetector](app/src/main/java/com/tuneitall/tuner/audio/YinPitchDetector.kt) for a single frame, [PitchTracker](app/src/main/java/com/tuneitall/tuner/audio/PitchTracker.kt) for changes between frames and [TunerEngine](app/src/main/java/com/tuneitall/tuner/tuner/TunerEngine.kt) for the target and cents calculation.
+
+### Audio and music components
+
 One native Kotlin application module:
 
 - `AudioRecord` mono PCM16 input that prefers unprocessed capture, then clean
