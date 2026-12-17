@@ -7,7 +7,7 @@
 [![Downloads](https://img.shields.io/github/downloads/Majkey25/Intoniva/total)](https://github.com/Majkey25/Intoniva/releases)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://github.com/Majkey25/Intoniva/releases)
 [![Kotlin](https://img.shields.io/badge/Kotlin-native-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
-[![License](https://img.shields.io/badge/license-proprietary-lightgrey)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 
 Intoniva is a fast, offline Android tuner for guitar, bass, ukulele, and
 chromatic use. It opens directly on the tuner surface. No account, ads,
@@ -393,6 +393,5 @@ in the privacy policy. GitHub issues are public; send private requests by email.
 
 ## Licence
 
-Copyright © 2026 Intoniva. All rights reserved. This repository is proprietary;
-see [LICENSE](LICENSE). Third-party components retain their own licences; see
+Copyright © 2026 Intoniva. The original source is available under the [MIT Licence](LICENSE). Third-party components retain their own licences. See
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
