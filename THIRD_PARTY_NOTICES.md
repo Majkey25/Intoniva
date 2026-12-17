@@ -1,7 +1,6 @@
 # Third-party notices
 
-TuneItAll is proprietary software. The components and assets below retain their
-own licenses.
+The components and assets below retain their own licenses.
 
 ## Runtime components
 
