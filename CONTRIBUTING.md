@@ -18,7 +18,7 @@ Before opening a pull request:
 
 1. Keep the change focused and preserve offline-only behavior.
 2. Do not add ads, analytics, tracking, accounts, or network permissions.
-3. Run `./tools/build.ps1 -AllowUnsigned` with JDK 17 and Android SDK 36.
+3. Run `./tools/build.ps1 -AllowUnsigned` with JDK 17 and Android SDK Platform 37.
 4. Exercise changed audio/UI behavior on Android 8.0+.
 5. Update privacy, store, screenshot, and third-party notices when applicable.
 
