@@ -391,6 +391,10 @@ The app is free. This website has no analytics, contact forms, or optional
 tracking cookies. GitHub Pages processes technical hosting data as described
 in the privacy policy. GitHub issues are public; send private requests by email.
 
+## Contributing
+
+Anyone can contribute. See [Contributing](CONTRIBUTING.md) for the fork-and-PR process and how to check your change.
+
 ## Licence
 
 Copyright © 2026 Intoniva. The original source is available under the [MIT Licence](LICENSE). Third-party components retain their own licences. See
