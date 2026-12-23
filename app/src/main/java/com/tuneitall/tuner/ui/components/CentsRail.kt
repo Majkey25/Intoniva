@@ -8,6 +8,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,21 +20,35 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.getTextLayoutResult
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
@@ -44,6 +59,8 @@ import com.tuneitall.tuner.R
 import com.tuneitall.tuner.ui.theme.inTuneColor
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 
 @Composable
 fun CentsRail(
@@ -53,25 +70,29 @@ fun CentsRail(
     modifier: Modifier = Modifier,
 ) {
     val resources = LocalResources.current
+    val wholeCents = cents?.roundToInt()
+    val spokenValue = rememberSpokenValue(
+        remember(resources, wholeCents, inTune, idleText) { resources.centsDescription(wholeCents, inTune, idleText) },
+    )
     val railColor = MaterialTheme.colorScheme.onBackground
     val markerColor = if (inTune) inTuneColor() else MaterialTheme.colorScheme.onBackground
-    val displayText = cents?.let { stringResource(R.string.cents_value, it) } ?: idleText
     val labelWidth = RULER_LABEL_WIDTH * LocalDensity.current.fontScale
     val rulerPadding = labelWidth / 2
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = modifier.semantics { stateDescription = resources.centsDescription(cents, inTune, idleText) },
+            modifier = modifier.semantics { stateDescription = spokenValue },
         ) {
-            Text(
-                text = displayText,
+            val valueStyle = MaterialTheme.typography.headlineSmall.copy(
                 color = MaterialTheme.colorScheme.onBackground,
                 fontWeight = FontWeight.SemiBold,
-                style = MaterialTheme.typography.headlineSmall,
-                // A separate layer keeps each new value from redrawing the rest of the screen.
-                modifier = Modifier.graphicsLayer().testTag("signed_cents"),
             )
+            if (cents == null) {
+                Text(text = idleText, style = valueStyle, modifier = Modifier.testTag("signed_cents"))
+            } else {
+                CentsValue(stringResource(R.string.cents_value, cents), spokenValue, valueStyle)
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -110,6 +131,50 @@ fun CentsRail(
             }
         }
     }
+}
+
+/** Draws the changing number in its own layer. A new value needs no layout, semantics or screen redraw. */
+@Composable
+private fun CentsValue(value: String, spokenValue: String, style: TextStyle) {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val height = remember(measurer, style, density) { with(density) { measurer.measure(value, style).size.height.toDp() } }
+    val currentValue = rememberUpdatedState(value)
+    Spacer(
+        Modifier
+            .fillMaxWidth()
+            .height(height)
+            .testTag("signed_cents")
+            .semantics {
+                text = AnnotatedString(spokenValue)
+                getTextLayoutResult { results -> results.add(measurer.measure(currentValue.value, style)) }
+            }
+            .graphicsLayer()
+            .drawBehind {
+                val line = measurer.measure(value, style, softWrap = false, maxLines = 1)
+                // Very large text shrinks to the screen width instead of losing its sign or unit.
+                scale(minOf(1f, size.width / line.size.width)) {
+                    drawText(line, topLeft = Offset((size.width - line.size.width) / 2f, 0f))
+                }
+            },
+    )
+}
+
+/**
+ * Compose walks the whole screen for accessibility services after each semantics change, and Auto-scroll is one.
+ * Speech cannot follow every reading, so it gets the latest value at most four times a second.
+ */
+@Composable
+private fun rememberSpokenValue(value: String): String {
+    val latest by rememberUpdatedState(value)
+    var spoken by remember { mutableStateOf(value) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { latest }.conflate().collect {
+            spoken = it
+            delay(SPOKEN_VALUE_MILLIS)
+        }
+    }
+    return spoken
 }
 
 @Composable
@@ -172,13 +237,10 @@ private fun RailNeedle(position: Float, color: Color) {
     }
 }
 
-// Read only by accessibility services, so ordinary readings skip the plural lookup.
-private fun Resources.centsDescription(cents: Double?, inTune: Boolean, idleText: String): String = when {
+private fun Resources.centsDescription(cents: Int?, inTune: Boolean, idleText: String): String = when {
     cents == null -> idleText
     inTune -> getString(R.string.in_tune)
-    else -> abs(cents).roundToInt().let { value ->
-        getQuantityString(if (cents < 0.0) R.plurals.cents_flat else R.plurals.cents_sharp, value, value)
-    }
+    else -> getQuantityString(if (cents < 0) R.plurals.cents_flat else R.plurals.cents_sharp, abs(cents), abs(cents))
 }
 
 internal fun normalizedCentsPosition(cents: Double): Float {
@@ -189,6 +251,7 @@ internal fun normalizedCentsPosition(cents: Double): Float {
 private const val MIN_CENTS = -50.0
 private const val MAX_CENTS = 50.0
 private const val RAIL_CENTER_RATIO = 0.55f
+private const val SPOKEN_VALUE_MILLIS = 250L
 private val RULER_LABEL_WIDTH = 32.dp
 
 private val NEEDLE_LAYER_WIDTH = 8.dp
