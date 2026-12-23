@@ -24,8 +24,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -100,7 +102,9 @@ private fun TuneItAllRoot(
 ) {
     val context = LocalContext.current
     val activity = requireNotNull(LocalActivity.current)
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val liveState = viewModel.uiState.collectAsStateWithLifecycle()
+    // Pitch readings arrive about 23 times a second. Only the tuner screen reads them.
+    val state by remember(liveState) { derivedStateOf { liveState.value.withoutReading() } }
     var permissionRequested by rememberSaveable { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.onPermissionResult(
@@ -129,6 +133,7 @@ private fun TuneItAllRoot(
 
             TuneItAllApp(
                 state = state,
+                tunerState = { liveState.value },
                 viewModel = viewModel,
                 appLanguage = appLanguage,
                 onAppLanguageChanged = onAppLanguageChanged,

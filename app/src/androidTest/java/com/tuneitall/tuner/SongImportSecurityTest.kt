@@ -319,12 +319,10 @@ internal fun verifyFftCancellationBoundaries(
 
     val stageReal = DoubleArray(2048) { 1.0 }
     assertThrows("Cancellation between FFT stages", CancellationException::class.java) {
-        transform(stageReal, DoubleArray(2048)) {
-            stageReal[0] == 1024.0 && stageReal[1024] == 1024.0
-        }
+        // The first bin holds a partial sum until the last stage, whatever the radix.
+        transform(stageReal, DoubleArray(2048)) { stageReal[0] > 1.0 && stageReal[0] < 2048.0 }
     }
-    assertEquals(1024.0, stageReal[0], 0.0)
-    assertEquals(1024.0, stageReal[1024], 0.0)
+    assertTrue("Cancelled transform still finished: ${stageReal[0]}", stageReal[0] < 2048.0)
 
     for (size in intArrayOf(2048, 4096, 32768)) {
         val real = DoubleArray(size).apply { this[size / 2] = 1.0 }

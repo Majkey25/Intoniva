@@ -83,6 +83,8 @@ data class TunerUiState(
 ) {
     val sensitivity: DetectionSensitivity
         get() = audioSettings.sensitivity
+
+    fun withoutReading(): TunerUiState = copy(reading = null, tuningConfirmed = false)
 }
 
 internal fun sameDetectionContext(captured: TunerUiState, current: TunerUiState): Boolean =

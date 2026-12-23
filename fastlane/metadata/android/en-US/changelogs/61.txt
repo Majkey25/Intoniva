@@ -1,0 +1,4 @@
+The tuner needle now glides smoothly between readings.
+Finding chords in a song is up to four times faster, with the same results.
+The chord library and Trainer open without waiting.
+The tuner runs more smoothly when Auto-scroll is enabled.

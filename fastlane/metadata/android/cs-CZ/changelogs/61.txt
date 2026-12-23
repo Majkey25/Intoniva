@@ -1,0 +1,4 @@
+Ručička ladičky se mezi měřeními pohybuje plynule.
+Hledání akordů ve skladbě je až čtyřikrát rychlejší a výsledky zůstávají stejné.
+Knihovna akordů a Trenér se otevřou bez čekání.
+Ladička běží plynuleji i se zapnutým automatickým posouváním.

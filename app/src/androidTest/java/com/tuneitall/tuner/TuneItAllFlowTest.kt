@@ -39,6 +39,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -858,8 +859,11 @@ class TuneItAllFlowTest {
             assertEquals(Color(0xFFD4EBD7), selectedContainer)
             assertEquals(Color(0xFFD4EBD7), primaryFixed)
         }
-        composeRule.onNodeWithText("Dark").performClick()
-        composeRule.onNodeWithText("Dark").assertIsSelected()
+        composeRule.onNodeWithTag("settings_appearance").performScrollTo().performClick()
+        // The section header repeats the current choice, so match the option itself.
+        val darkOption = composeRule.onNode(hasText("Dark") and isSelectable())
+        darkOption.performScrollTo().performClick()
+        darkOption.assertIsSelected()
         composeRule.runOnIdle {
             assertEquals(ThemeMode.DARK, UserPreferences(context).themeMode)
             assertEquals(Color(0xFF101010), background)

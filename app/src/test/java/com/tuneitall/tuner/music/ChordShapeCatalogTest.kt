@@ -9,12 +9,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ChordShapeCatalogTest {
-    private val catalog: ChordShapeCatalog by lazy {
-        ChordShapeCatalog.parse(
-            guitarJson = File("src/main/res/raw/chords_db_guitar.json").readText(),
-            ukuleleJson = File("src/main/res/raw/chords_db_ukulele.json").readText(),
-        )
-    }
+    private val catalog: ChordShapeCatalog by lazy(::bundledChordCatalog)
 
     @Test
     fun `standard guitar uses canonical open and barre shapes`() {
@@ -85,9 +80,15 @@ class ChordShapeCatalogTest {
     }
 
     @Test
-    fun `bundled catalog files keep their reviewed upstream hashes`() {
-        assertEquals(GUITAR_SHA256, sha256(File("src/main/res/raw/chords_db_guitar.json")))
-        assertEquals(UKULELE_SHA256, sha256(File("src/main/res/raw/chords_db_ukulele.json")))
+    fun `bundled table is generated from the reviewed upstream snapshot`() {
+        val guitar = File("src/test/resources/chords-db/guitar.json")
+        val ukulele = File("src/test/resources/chords-db/ukulele.json")
+        assertEquals(GUITAR_SHA256, sha256(guitar))
+        assertEquals(UKULELE_SHA256, sha256(ukulele))
+        assertEquals(
+            chordsDbCatalog(guitar.readText(), ukulele.readText()).encode(),
+            File("src/main/res/raw/chord_shapes.txt").readText(),
+        )
     }
 
     @Test

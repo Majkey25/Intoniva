@@ -91,7 +91,7 @@ class ControlAccessibilityRegressionTest {
         }
         compose.onNodeWithTag("settings_section_tuner").performClick()
         compose.onNodeWithText(context.getString(R.string.microphone_sensitivity)).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithTag("settings_section_metronome").performScrollTo().performClick()
+        compose.onNodeWithTag("settings_section_metronome").performClick()
         compose.onNodeWithTag("metronome_mute").performScrollTo().assertIsDisplayed().performClick()
         compose.runOnIdle { assertEquals(true, muted) }
     }

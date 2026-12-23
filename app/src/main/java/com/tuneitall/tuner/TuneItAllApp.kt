@@ -67,6 +67,32 @@ internal fun parentScreen(screen: AppScreen): AppScreen? = when (screen) {
     AppScreen.About, AppScreen.Appearance -> AppScreen.Settings
 }
 
+/** Owns the pitch-reading state read, so a reading recomposes this screen and not the whole app. */
+@Composable
+private fun LiveTunerScreen(
+    state: () -> TunerUiState,
+    viewModel: TunerViewModel,
+    onOpenLibrary: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onRequestMicrophonePermission: () -> Unit,
+    onRetryAudio: () -> Unit,
+    onOpenApplicationSettings: () -> Unit,
+) {
+    val current = state()
+    val tuningId = current.tuning.id
+    TunerScreen(
+        state = current,
+        onModeSelected = viewModel::selectMode,
+        onStringSelected = viewModel::selectStringAndPlayReference,
+        onToggleFavorite = { viewModel.toggleFavorite(tuningId) },
+        onOpenLibrary = onOpenLibrary,
+        onOpenSettings = onOpenSettings,
+        onRequestMicrophonePermission = onRequestMicrophonePermission,
+        onRetryAudio = onRetryAudio,
+        onOpenApplicationSettings = onOpenApplicationSettings,
+    )
+}
+
 @Composable
 fun TuneItAllApp(
     state: TunerUiState,
@@ -79,6 +105,7 @@ fun TuneItAllApp(
     metronomeViewModel: MetronomeViewModel = composeViewModel(),
     chordViewModel: ChordViewModel? = null,
     trainerViewModel: TrainerViewModel? = null,
+    tunerState: () -> TunerUiState = { state },
 ) {
     val resources = LocalResources.current
     var chordCatalog by remember(resources) { mutableStateOf<ChordShapeCatalog?>(null) }
@@ -142,11 +169,9 @@ fun TuneItAllApp(
         Box(Modifier.fillMaxSize().padding(contentPadding).consumeWindowInsets(contentPadding)) {
             screenStateHolder.SaveableStateProvider(screen.name) {
             when (screen) {
-                AppScreen.Tuner -> TunerScreen(
-                    state = state,
-                    onModeSelected = viewModel::selectMode,
-                    onStringSelected = viewModel::selectStringAndPlayReference,
-                    onToggleFavorite = { viewModel.toggleFavorite(state.tuning.id) },
+                AppScreen.Tuner -> LiveTunerScreen(
+                    state = tunerState,
+                    viewModel = viewModel,
                     onOpenLibrary = { screen = AppScreen.Library },
                     onOpenSettings = {
                         screenStateHolder.removeState(AppScreen.Settings.name)
