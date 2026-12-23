@@ -1,5 +1,6 @@
 package com.tuneitall.tuner.ui.components
 
+import android.content.res.Resources
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -25,15 +26,17 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,16 +52,7 @@ fun CentsRail(
     idleText: String,
     modifier: Modifier = Modifier,
 ) {
-    val description = when {
-        cents == null -> idleText
-        inTune -> stringResource(R.string.in_tune)
-        cents < 0.0 -> abs(cents).roundToInt().let { value ->
-            pluralStringResource(R.plurals.cents_flat, value, value)
-        }
-        else -> cents.roundToInt().let { value ->
-            pluralStringResource(R.plurals.cents_sharp, value, value)
-        }
-    }
+    val resources = LocalResources.current
     val railColor = MaterialTheme.colorScheme.onBackground
     val markerColor = if (inTune) inTuneColor() else MaterialTheme.colorScheme.onBackground
     val displayText = cents?.let { stringResource(R.string.cents_value, it) } ?: idleText
@@ -68,14 +62,15 @@ fun CentsRail(
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = modifier.semantics { stateDescription = description },
+            modifier = modifier.semantics { stateDescription = resources.centsDescription(cents, inTune, idleText) },
         ) {
             Text(
                 text = displayText,
                 color = MaterialTheme.colorScheme.onBackground,
                 fontWeight = FontWeight.SemiBold,
                 style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.testTag("signed_cents"),
+                // A separate layer keeps each new value from redrawing the rest of the screen.
+                modifier = Modifier.graphicsLayer().testTag("signed_cents"),
             )
             Box(
                 modifier = Modifier
@@ -150,21 +145,39 @@ private fun RailTicks(color: Color) {
 /** Glides between readings at the display rate. A new needle starts at its first reading instead of sweeping in. */
 @Composable
 private fun RailNeedle(position: Float, color: Color) {
-    val shownPosition by animateFloatAsState(position, NEEDLE_SPRING, label = "tuner needle")
-    // Moving only this layer keeps the 101 static ticks out of every animation frame.
+    val shownPosition by animateFloatAsState(
+        targetValue = position,
+        animationSpec = NEEDLE_SPRING,
+        // The default threshold is a whole cent. Movement below one pixel ends at once and draws no extra frames.
+        visibilityThreshold = 0.001f,
+        label = "tuner needle",
+    )
+    // Moving only this narrow layer keeps the static ticks out of every animation frame.
     Canvas(
-        Modifier
-            .fillMaxSize()
-            .graphicsLayer { translationX = shownPosition * size.width },
+        Modifier.layout { measurable, constraints ->
+            val needle = measurable.measure(Constraints.fixed(NEEDLE_LAYER_WIDTH.roundToPx(), constraints.maxHeight))
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                needle.placeWithLayer(-needle.width / 2, 0) { translationX = shownPosition * constraints.maxWidth }
+            }
+        },
     ) {
         val centerY = size.height * RAIL_CENTER_RATIO
         drawLine(
             color = color,
-            start = Offset(0f, centerY - 14.dp.toPx()),
-            end = Offset(0f, centerY + 14.dp.toPx()),
+            start = Offset(size.width / 2f, centerY - 14.dp.toPx()),
+            end = Offset(size.width / 2f, centerY + 14.dp.toPx()),
             strokeWidth = 4.dp.toPx(),
             cap = StrokeCap.Square,
         )
+    }
+}
+
+// Read only by accessibility services, so ordinary readings skip the plural lookup.
+private fun Resources.centsDescription(cents: Double?, inTune: Boolean, idleText: String): String = when {
+    cents == null -> idleText
+    inTune -> getString(R.string.in_tune)
+    else -> abs(cents).roundToInt().let { value ->
+        getQuantityString(if (cents < 0.0) R.plurals.cents_flat else R.plurals.cents_sharp, value, value)
     }
 }
 
@@ -178,9 +191,7 @@ private const val MAX_CENTS = 50.0
 private const val RAIL_CENTER_RATIO = 0.55f
 private val RULER_LABEL_WIDTH = 32.dp
 
-// Settles within about two microphone hops. The threshold is well under one pixel on a phone.
-private val NEEDLE_SPRING = spring(
-    dampingRatio = Spring.DampingRatioNoBouncy,
-    stiffness = 1_800f,
-    visibilityThreshold = 0.0002f,
-)
+private val NEEDLE_LAYER_WIDTH = 8.dp
+
+// Lags by less than one microphone hop and never overshoots the reading.
+private val NEEDLE_SPRING = spring<Float>(Spring.DampingRatioNoBouncy, stiffness = 3_000f)
