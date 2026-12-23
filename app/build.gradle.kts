@@ -29,7 +29,9 @@ require(releaseSigningValues.none { !it.isNullOrBlank() } || releaseSigningEnabl
 
 android {
     namespace = "com.tuneitall.tuner"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "com.tuneitall.tuner"
