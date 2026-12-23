@@ -1,0 +1,4 @@
+Ručička ladičky se mezi měřeními pohybuje plynule.
+Rozbor skladby najde akordy a noty zhruba třikrát rychleji a se stejnými výsledky.
+Knihovna akordů a Trenér se otevřou bez čekání.
+Ladění méně zatěžuje procesor a je stejně přesné.

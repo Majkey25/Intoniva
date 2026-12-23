@@ -1,0 +1,4 @@
+The tuner needle now glides smoothly between readings.
+Song analysis finds chords and notes about three times faster, with the same results.
+The chord library and Trainer open without waiting.
+Tuning uses less processor time and is just as accurate.
