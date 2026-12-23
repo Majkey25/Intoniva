@@ -858,7 +858,8 @@ class TuneItAllFlowTest {
             assertEquals(Color(0xFFD4EBD7), selectedContainer)
             assertEquals(Color(0xFFD4EBD7), primaryFixed)
         }
-        composeRule.onNodeWithText("Dark").performClick()
+        composeRule.onNodeWithTag("settings_appearance").performScrollTo().performClick()
+        composeRule.onNodeWithText("Dark").performScrollTo().performClick()
         composeRule.onNodeWithText("Dark").assertIsSelected()
         composeRule.runOnIdle {
             assertEquals(ThemeMode.DARK, UserPreferences(context).themeMode)

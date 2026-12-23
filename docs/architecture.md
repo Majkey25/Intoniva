@@ -29,7 +29,8 @@ click frames map to alternating pendulum endpoints. Typed BPM input remains a
 local draft until the user confirms it, so partial values never reschedule audio.
 
 The Chords destination reads canonical Standard E guitar and Standard C ukulele
-shapes from a pinned offline `chords-db` snapshot. It does not generate arbitrary
+shapes from a compact table generated from a pinned `chords-db` snapshot. A test
+regenerates the table byte for byte. The app does not generate arbitrary
 fingerings for other tunings. Song analysis opens one user-selected URI through
 the system document picker and copies its bytes into a temporary
 `song-import-*.audio` file in private app cache. `MediaExtractor` and `MediaCodec`
@@ -50,6 +51,8 @@ reuses the click-free generated-tone player for chord and single-note ear
 exercises and stores only bounded scores.
 
 Compose renders the cents rail and extended headstocks from typed tuning data.
+Pitch readings arrive about 23 times a second and recompose only the tuner screen.
+The needle has its own layer and glides between readings at the display rate.
 The six-string guitar uses attributed Noun Project 3+3 and 6-inline PNG artwork
 with functional string controls. The metronome uses an animation-ready native
 derivative of the supplied CC0 SVG while Compose rotates only the lightweight,
