@@ -6,6 +6,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class FftTest {
     @Test
@@ -29,6 +30,16 @@ class FftTest {
                 assertEquals(expectedReal, actualReal[bin], 1e-11, "size $size, bin $bin")
                 assertEquals(expectedImaginary, actualImaginary[bin], 1e-11, "size $size, bin $bin")
             }
+        }
+    }
+
+    @Test
+    fun `cancellation is checked throughout every large stage`() {
+        for (size in listOf(2_048, 4_096, 32_768)) {
+            var checks = 0
+            fft(DoubleArray(size) { 1.0 }, DoubleArray(size)) { checks++; false }
+            val stages = Integer.numberOfTrailingZeros(size) / 2
+            assertTrue(checks >= stages * (size / 4 / 256), "size $size was checked only $checks times")
         }
     }
 

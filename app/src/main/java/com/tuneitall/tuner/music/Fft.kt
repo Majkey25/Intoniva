@@ -66,17 +66,29 @@ internal class FftPlan private constructor(private val size: Int) {
         var stageStart = 0
         while (quarter < size) {
             checkAnalysisCancellation(isCancelled)
-            radixFourStage(real, imaginary, quarter, stageStart)
+            radixFourStage(real, imaginary, quarter, stageStart, isCancelled)
             stageStart += 6 * quarter
             quarter *= 4
         }
     }
 
-    private fun radixFourStage(real: DoubleArray, imaginary: DoubleArray, quarter: Int, stageStart: Int) {
+    private fun radixFourStage(
+        real: DoubleArray,
+        imaginary: DoubleArray,
+        quarter: Int,
+        stageStart: Int,
+        isCancelled: () -> Boolean,
+    ) {
         val twiddles = twiddles
+        // One stage of a large transform is long enough to miss an import deadline between checks.
+        var untilCheck = BUTTERFLIES_PER_CHECK
         for (block in 0 until size step 4 * quarter) {
             var position = stageStart
             for (first in block until block + quarter) {
+                if (untilCheck-- == 0) {
+                    checkAnalysisCancellation(isCancelled)
+                    untilCheck = BUTTERFLIES_PER_CHECK - 1
+                }
                 val second = first + quarter
                 val third = second + quarter
                 val fourth = third + quarter
@@ -115,6 +127,7 @@ internal class FftPlan private constructor(private val size: Int) {
     }
 
     companion object {
+        private const val BUTTERFLIES_PER_CHECK = 256
         private val plans = AtomicReferenceArray<FftPlan>(Int.SIZE_BITS)
 
         fun forSize(size: Int): FftPlan {
