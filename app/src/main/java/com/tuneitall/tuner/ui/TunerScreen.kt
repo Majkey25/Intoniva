@@ -98,8 +98,10 @@ fun TunerScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
+        // Pass only what each part shows, so a new pitch reading skips everything else.
         TunerTopBar(
-            state = state,
+            chromatic = state.mode == TunerMode.CHROMATIC,
+            tuningName = state.tuning.name,
             favorite = favorite,
             onToggleFavorite = onToggleFavorite,
             onOpenLibrary = onOpenLibrary,
@@ -108,7 +110,7 @@ fun TunerScreen(
 
         ModeSelector(selected = state.mode, onSelected = onModeSelected)
 
-        TunerStatusRow(state)
+        TunerStatusRow(state.mode, state.tuning.name, state.referencePitch)
 
         DetectedNote(
             note = currentNote,
@@ -125,7 +127,14 @@ fun TunerScreen(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        MicrophoneStatus(state, onRequestMicrophonePermission, onRetryAudio, onOpenApplicationSettings)
+        MicrophoneStatus(
+            granted = state.microphoneGranted,
+            permanentlyDenied = state.microphonePermanentlyDenied,
+            error = state.error,
+            onRequestMicrophonePermission = onRequestMicrophonePermission,
+            onRetryAudio = onRetryAudio,
+            onOpenApplicationSettings = onOpenApplicationSettings,
+        )
 
         if (state.mode != TunerMode.CHROMATIC) {
             Text(
@@ -148,9 +157,9 @@ fun TunerScreen(
 }
 
 @Composable
-private fun TunerStatusRow(state: TunerUiState) {
+private fun TunerStatusRow(mode: TunerMode, tuningName: String, referencePitch: ReferencePitch) {
     val modeText = stringResource(
-        when (state.mode) {
+        when (mode) {
             TunerMode.AUTO -> R.string.mode_auto
             TunerMode.MANUAL -> R.string.mode_manual
             TunerMode.CHROMATIC -> R.string.mode_chromatic
@@ -163,11 +172,7 @@ private fun TunerStatusRow(state: TunerUiState) {
             .testTag("tuner_status"),
     ) {
         Text(
-            text = if (state.mode == TunerMode.CHROMATIC) {
-                stringResource(R.string.chromatic_tuner)
-            } else {
-                state.tuning.name
-            },
+            text = if (mode == TunerMode.CHROMATIC) stringResource(R.string.chromatic_tuner) else tuningName,
             color = MaterialTheme.colorScheme.onBackground,
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier
@@ -184,7 +189,7 @@ private fun TunerStatusRow(state: TunerUiState) {
                 .testTag("tuner_status_mode"),
         )
         Text(
-            text = stringResource(R.string.reference_pitch_value, state.referencePitch.hertz),
+            text = stringResource(R.string.reference_pitch_value, referencePitch.hertz),
             color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.End,
             style = MaterialTheme.typography.labelMedium,
@@ -277,7 +282,8 @@ private fun DetectedNote(
 
 @Composable
 private fun TunerTopBar(
-    state: TunerUiState,
+    chromatic: Boolean,
+    tuningName: String,
     favorite: Boolean,
     onToggleFavorite: () -> Unit,
     onOpenLibrary: () -> Unit,
@@ -285,12 +291,12 @@ private fun TunerTopBar(
 ) {
     val textButtonColors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onBackground)
     val favoriteDescription = stringResource(if (favorite) R.string.remove_favorite else R.string.add_favorite)
-    val chooseTuningDescription = stringResource(R.string.choose_tuning_current, state.tuning.name)
+    val chooseTuningDescription = stringResource(R.string.choose_tuning_current, tuningName)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        if (state.mode == TunerMode.CHROMATIC) {
+        if (chromatic) {
             Box(modifier = Modifier.weight(1f))
         } else {
             OutlinedButton(
@@ -307,7 +313,7 @@ private fun TunerTopBar(
             ) {
                 Column(Modifier.fillMaxWidth()) {
                     Text(
-                        text = state.tuning.name,
+                        text = tuningName,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -389,13 +395,15 @@ private fun ModeSelector(selected: TunerMode, onSelected: (TunerMode) -> Unit) {
 
 @Composable
 private fun MicrophoneStatus(
-    state: TunerUiState,
+    granted: Boolean,
+    permanentlyDenied: Boolean,
+    error: AudioInputError?,
     onRequestMicrophonePermission: () -> Unit,
     onRetryAudio: () -> Unit,
     onOpenApplicationSettings: () -> Unit,
 ) {
     when {
-        state.microphonePermanentlyDenied -> {
+        permanentlyDenied -> {
             Text(stringResource(R.string.microphone_explanation), style = MaterialTheme.typography.bodySmall)
             TextButton(
                 onClick = onOpenApplicationSettings,
@@ -405,7 +413,7 @@ private fun MicrophoneStatus(
             }
         }
 
-        !state.microphoneGranted -> {
+        !granted -> {
             Text(stringResource(R.string.microphone_explanation), style = MaterialTheme.typography.bodySmall)
             TextButton(
                 onClick = onRequestMicrophonePermission,
@@ -416,9 +424,9 @@ private fun MicrophoneStatus(
             }
         }
 
-        state.error != null -> {
+        error != null -> {
             Text(
-                text = audioErrorText(state.error),
+                text = audioErrorText(error),
                 color = errorBackgroundColor(),
                 style = MaterialTheme.typography.bodySmall,
             )

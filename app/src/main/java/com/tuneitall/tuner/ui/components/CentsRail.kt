@@ -1,9 +1,14 @@
 package com.tuneitall.tuner.ui.components
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -13,10 +18,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
@@ -69,47 +77,15 @@ fun CentsRail(
                 style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.testTag("signed_cents"),
             )
-            Canvas(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(42.dp)
                     .padding(horizontal = rulerPadding)
                     .testTag("cents_rail_canvas"),
             ) {
-                val centerY = size.height * 0.55f
-                drawLine(
-                    color = railColor,
-                    start = Offset(0f, centerY),
-                    end = Offset(size.width, centerY),
-                    strokeWidth = 2.dp.toPx(),
-                    cap = StrokeCap.Round,
-                )
-                for (tick in -50..50) {
-                    val x = normalizedCentsPosition(tick.toDouble()) * size.width
-                    val height = when {
-                        tick == 0 -> 28.dp.toPx()
-                        tick % 10 == 0 -> 20.dp.toPx()
-                        tick % 5 == 0 -> 14.dp.toPx()
-                        else -> 8.dp.toPx()
-                    }
-                    drawLine(
-                        color = railColor,
-                        start = Offset(x, centerY - height / 2f),
-                        end = Offset(x, centerY + height / 2f),
-                        strokeWidth = if (tick % 10 == 0) 2.dp.toPx() else 1.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
-                }
-                if (cents != null) {
-                    val markerX = normalizedCentsPosition(cents) * size.width
-                    drawLine(
-                        color = markerColor,
-                        start = Offset(markerX, centerY - 14.dp.toPx()),
-                        end = Offset(markerX, centerY + 14.dp.toPx()),
-                        strokeWidth = 4.dp.toPx(),
-                        cap = StrokeCap.Square,
-                    )
-                }
+                RailTicks(railColor)
+                if (cents != null) RailNeedle(normalizedCentsPosition(cents), markerColor)
             }
             BoxWithConstraints(
                 modifier = Modifier
@@ -141,6 +117,57 @@ fun CentsRail(
     }
 }
 
+@Composable
+private fun RailTicks(color: Color) {
+    Canvas(Modifier.fillMaxSize()) {
+        val centerY = size.height * RAIL_CENTER_RATIO
+        drawLine(
+            color = color,
+            start = Offset(0f, centerY),
+            end = Offset(size.width, centerY),
+            strokeWidth = 2.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+        for (tick in -50..50) {
+            val x = normalizedCentsPosition(tick.toDouble()) * size.width
+            val height = when {
+                tick == 0 -> 28.dp.toPx()
+                tick % 10 == 0 -> 20.dp.toPx()
+                tick % 5 == 0 -> 14.dp.toPx()
+                else -> 8.dp.toPx()
+            }
+            drawLine(
+                color = color,
+                start = Offset(x, centerY - height / 2f),
+                end = Offset(x, centerY + height / 2f),
+                strokeWidth = if (tick % 10 == 0) 2.dp.toPx() else 1.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+        }
+    }
+}
+
+/** Glides between readings at the display rate. A new needle starts at its first reading instead of sweeping in. */
+@Composable
+private fun RailNeedle(position: Float, color: Color) {
+    val shownPosition by animateFloatAsState(position, NEEDLE_SPRING, label = "tuner needle")
+    // Moving only this layer keeps the 101 static ticks out of every animation frame.
+    Canvas(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer { translationX = shownPosition * size.width },
+    ) {
+        val centerY = size.height * RAIL_CENTER_RATIO
+        drawLine(
+            color = color,
+            start = Offset(0f, centerY - 14.dp.toPx()),
+            end = Offset(0f, centerY + 14.dp.toPx()),
+            strokeWidth = 4.dp.toPx(),
+            cap = StrokeCap.Square,
+        )
+    }
+}
+
 internal fun normalizedCentsPosition(cents: Double): Float {
     require(cents.isFinite()) { "Cents must be finite" }
     return ((cents.coerceIn(MIN_CENTS, MAX_CENTS) - MIN_CENTS) / (MAX_CENTS - MIN_CENTS)).toFloat()
@@ -148,4 +175,12 @@ internal fun normalizedCentsPosition(cents: Double): Float {
 
 private const val MIN_CENTS = -50.0
 private const val MAX_CENTS = 50.0
+private const val RAIL_CENTER_RATIO = 0.55f
 private val RULER_LABEL_WIDTH = 32.dp
+
+// Settles within about two microphone hops. The threshold is well under one pixel on a phone.
+private val NEEDLE_SPRING = spring(
+    dampingRatio = Spring.DampingRatioNoBouncy,
+    stiffness = 1_800f,
+    visibilityThreshold = 0.0002f,
+)

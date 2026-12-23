@@ -14,6 +14,7 @@ private val THRESHOLDS = doubleArrayOf(0.05, 0.075, 0.10, 0.125, 0.15, 0.175, 0.
 private val THRESHOLD_WEIGHTS = doubleArrayOf(0.02, 0.06, 0.12, 0.18, 0.20, 0.17, 0.12, 0.08, 0.05)
 private const val MAX_CANDIDATES = 8
 private const val MERGE_CENTS = 15.0
+private const val MAX_DECIMATION = 16
 private val CHIME_FREQUENCIES = doubleArrayOf(
     CONFIRMATION_CHIME_HERTZ, CONFIRMATION_CHIME_SECOND_HERTZ, CONFIRMATION_CHIME_THIRD_HERTZ,
 )
@@ -27,7 +28,7 @@ internal fun decimate(
 ): Int {
     require(output.isNotEmpty() && samples.size % output.size == 0) { "Decimation sizes must divide evenly" }
     val factor = samples.size / output.size
-    require(factor == 1 || factor == 2 || factor == 4)
+    require(factor.countOneBits() == 1 && factor <= MAX_DECIMATION)
     require(sampleRate > 0 && maxFrequency.isFinite() && maxFrequency > 0.0)
     val cutoff = minOf(0.4 / factor, maxFrequency * 2.5 / sampleRate)
     val analysisStart = ceil(4.0 / (cutoff * factor)).toInt()
@@ -43,11 +44,15 @@ internal fun decimate(
             ChimeNotch(CHIME_FREQUENCIES[it / 2], sampleRate, samples.first().toDouble())
         }
     } else emptyArray()
-    samples.forEachIndexed { index, sample ->
-        var filtered = sample.toDouble()
-        notches.forEach { notch -> filtered = notch.process(filtered) }
-        val value = second.process(first.process(filtered))
-        if (index % factor == factor - 1) output[index / factor] = value
+    var index = 0
+    for (slot in output.indices) {
+        var value = 0.0
+        repeat(factor) {
+            var filtered = samples[index++].toDouble()
+            for (notch in notches) filtered = notch.process(filtered)
+            value = second.process(first.process(filtered))
+        }
+        output[slot] = value
     }
     return analysisStart
 }
@@ -277,7 +282,7 @@ class YinPitchDetector {
     private fun refineFrequency(
         samples: ShortArray,
         sampleRate: Int,
-        factor: Int,
+        coarseFactor: Int,
         hertz: Double,
         minFrequency: Double,
         maxFrequency: Double,
@@ -285,6 +290,12 @@ class YinPitchDetector {
     ): Double {
         val lower = maxOf(minFrequency, hertz / REFINEMENT_RATIO)
         val upper = minOf(maxFrequency, hertz * REFINEMENT_RATIO)
+        // The narrow filter already stops at 2.5 times the note. Fitting the redundant samples only costs time.
+        var factor = coarseFactor
+        while (
+            factor < MAX_DECIMATION && samples.size % (factor * 2) == 0 &&
+            sampleRate / (factor * 2) >= upper * MIN_REFINEMENT_RATE_RATIO
+        ) factor *= 2
         val rate = sampleRate.toDouble() / factor
         val lastLag = ceil(rate / lower).toInt()
         val outputSize = samples.size / factor
@@ -434,6 +445,8 @@ class YinPitchDetector {
         const val LONG_WINDOW_SIZE = 8192
         const val LOW_RANGE_MAX_HERTZ = 150.0
         val REFINEMENT_RATIO = 2.0.pow(1.0 / 12.0)
+        // Keeps the fourth-order filter's aliases about 57 dB below the three fitted partials.
+        const val MIN_REFINEMENT_RATE_RATIO = 16
         const val MIN_TAU = 2
         const val FFT_MIN_TAU = 128
         const val PCM_SCALE = 32768.0
