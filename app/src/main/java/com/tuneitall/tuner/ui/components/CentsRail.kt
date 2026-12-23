@@ -70,10 +70,8 @@ fun CentsRail(
     modifier: Modifier = Modifier,
 ) {
     val resources = LocalResources.current
-    val wholeCents = cents?.roundToInt()
-    val spokenValue = rememberSpokenValue(
-        remember(resources, wholeCents, inTune, idleText) { resources.centsDescription(wholeCents, inTune, idleText) },
-    )
+    val displayText = cents?.let { stringResource(R.string.cents_value, it) } ?: idleText
+    val spoken = rememberSpokenCents(SpokenCents(displayText, resources.centsDescription(cents, inTune, idleText)))
     val railColor = MaterialTheme.colorScheme.onBackground
     val markerColor = if (inTune) inTuneColor() else MaterialTheme.colorScheme.onBackground
     val labelWidth = RULER_LABEL_WIDTH * LocalDensity.current.fontScale
@@ -82,7 +80,7 @@ fun CentsRail(
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = modifier.semantics { stateDescription = spokenValue },
+            modifier = modifier.semantics { stateDescription = spoken.description },
         ) {
             val valueStyle = MaterialTheme.typography.headlineSmall.copy(
                 color = MaterialTheme.colorScheme.onBackground,
@@ -91,7 +89,7 @@ fun CentsRail(
             if (cents == null) {
                 Text(text = idleText, style = valueStyle, modifier = Modifier.testTag("signed_cents"))
             } else {
-                CentsValue(stringResource(R.string.cents_value, cents), spokenValue, valueStyle)
+                CentsValue(displayText, spoken.value, valueStyle)
             }
             Box(
                 modifier = Modifier
@@ -160,18 +158,20 @@ private fun CentsValue(value: String, spokenValue: String, style: TextStyle) {
     )
 }
 
+private data class SpokenCents(val value: String, val description: String)
+
 /**
  * Compose walks the whole screen for accessibility services after each semantics change, and Auto-scroll is one.
  * Speech cannot follow every reading, so it gets the latest value at most four times a second.
  */
 @Composable
-private fun rememberSpokenValue(value: String): String {
-    val latest by rememberUpdatedState(value)
-    var spoken by remember { mutableStateOf(value) }
+private fun rememberSpokenCents(current: SpokenCents): SpokenCents {
+    val latest by rememberUpdatedState(current)
+    var spoken by remember { mutableStateOf(current) }
     LaunchedEffect(Unit) {
         snapshotFlow { latest }.conflate().collect {
             spoken = it
-            delay(SPOKEN_VALUE_MILLIS)
+            delay(SPOKEN_CENTS_MILLIS)
         }
     }
     return spoken
@@ -237,10 +237,12 @@ private fun RailNeedle(position: Float, color: Color) {
     }
 }
 
-private fun Resources.centsDescription(cents: Int?, inTune: Boolean, idleText: String): String = when {
+private fun Resources.centsDescription(cents: Double?, inTune: Boolean, idleText: String): String = when {
     cents == null -> idleText
     inTune -> getString(R.string.in_tune)
-    else -> getQuantityString(if (cents < 0) R.plurals.cents_flat else R.plurals.cents_sharp, abs(cents), abs(cents))
+    else -> abs(cents).roundToInt().let { value ->
+        getQuantityString(if (cents < 0.0) R.plurals.cents_flat else R.plurals.cents_sharp, value, value)
+    }
 }
 
 internal fun normalizedCentsPosition(cents: Double): Float {
@@ -251,10 +253,10 @@ internal fun normalizedCentsPosition(cents: Double): Float {
 private const val MIN_CENTS = -50.0
 private const val MAX_CENTS = 50.0
 private const val RAIL_CENTER_RATIO = 0.55f
-private const val SPOKEN_VALUE_MILLIS = 250L
+private const val SPOKEN_CENTS_MILLIS = 250L
 private val RULER_LABEL_WIDTH = 32.dp
 
 private val NEEDLE_LAYER_WIDTH = 8.dp
 
-// Lags by less than one microphone hop and never overshoots the reading.
+// Lags by less than one microphone hop and does not bounce around a steady reading.
 private val NEEDLE_SPRING = spring<Float>(Spring.DampingRatioNoBouncy, stiffness = 3_000f)
