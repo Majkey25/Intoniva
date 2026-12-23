@@ -1,4 +1,4 @@
 The tuner needle now glides smoothly between readings.
-Song analysis finds chords and notes about three times faster, with the same results.
+Finding chords in a song is up to four times faster, with the same results.
 The chord library and Trainer open without waiting.
-Tuning uses less processor time and is just as accurate.
+The tuner runs more smoothly when Auto-scroll is enabled.

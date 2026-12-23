@@ -3,9 +3,10 @@
 ## 0.4.0, 2026-12-23
 
 * Watch the tuner needle glide between readings instead of jumping. It moves at your screen's refresh rate and stops drawing when the pitch settles.
-* Get chords and notes from songs sooner. Calculating them takes about a quarter of the previous time for mono files and a third for stereo, with the same results.
+* Find chords in songs sooner. After decoding, chord analysis takes about a quarter of the previous time for mono files and just over a third for stereo, with the same results. Melody notes gain less.
 * Open Chords and Trainer without waiting for the chord library to load.
-* Tune with less processor work. Each pitch measurement takes less than half the previous time on a guitar and typically stays within 0.1 cent of the old result.
+* Measure each guitar pitch in less than half the previous processor time. Results typically stay within 0.1 cent of version 0.3.2.
+* Tune with Auto-scroll enabled without a scan of the whole screen on every pitch reading. Screen readers still get the exact value, up to four times a second.
 * Built with Kotlin 2.5, Compose 1.13 and the Android 17.1 SDK.
 
 ## 0.3.2, 2026-12-15
