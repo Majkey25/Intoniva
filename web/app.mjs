@@ -5,7 +5,7 @@ const labels=['Chromaticky','Kytara · standard','Kytara · Drop D','Basa · 4 s
 if(cz){document.documentElement.lang='cs';document.querySelector('header small').textContent='NÁSTROJOVÁ LADIČKA';
  ['Ladění','Cílová struna','Referenční výška (A4)'].forEach((v,i)=>document.querySelectorAll('label')[i].textContent=v);$('privacy').textContent='Zvuk z mikrofonu neopouští zařízení.'}
 let saved={};try{saved=JSON.parse(localStorage.getItem('intoniva.web.settings.v1'))||{}}catch{}
-const keys=Object.keys(presets); keys.forEach((v,i)=>$('preset').add(new Option(cz?labels[i]:v,v)));
+try{const raw=JSON.parse(localStorage.getItem("intoniva.custom.v1"));if(Array.isArray(raw)&&raw.length>0&&raw.length<=12&&raw.every(n=>Number.isInteger(n)&&n>=18&&n<=83))presets.Custom=raw}catch{} const keys=Object.keys(presets); keys.forEach((v,i)=>$('preset').add(new Option(cz?(labels[i]||v):v,v)));
 $('preset').value=keys.includes(saved.preset)?saved.preset:keys[1];
 let ref=Number(saved.ref);if(!Number.isFinite(ref)||ref<410||ref>480)ref=440;
 $('ref').value=ref;
