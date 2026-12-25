@@ -98,8 +98,10 @@ data class TunerUiState(
             }
         }
 
-    fun withDetection(reading: TunerReading?, confirmed: Boolean): TunerUiState {
+    fun withDetection(reading: TunerReading?, confirmed: Boolean, live: Boolean = reading != null): TunerUiState {
         val next = copy(reading = reading, tuningConfirmed = confirmed)
+        // A held reading is display-only. Silence must not add or remove a check.
+        if (!live) return next
         val index = next.activeStringIndex ?: return next
         return when {
             confirmed && reading?.inTune == true && index !in checkedStrings ->
@@ -130,6 +132,7 @@ private data class DetectionResult(
     val captured: DetectionCallbackToken,
     val reading: TunerReading?,
     val confirmed: Boolean,
+    val live: Boolean,
     val revision: Long,
 )
 
@@ -362,7 +365,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
         updateDetectionContext {
             it.copy(
                 tuning = tuning,
-                checkedStrings = emptySet(),
+                checkedStrings = if (tuning == it.tuning) it.checkedStrings else emptySet(),
                 selectedString = 0,
                 headstockLayout = layout,
                 reading = null,
@@ -388,7 +391,12 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
         stopReferenceTone()
         preferences.referencePitch = referencePitch
         updateDetectionContext {
-            it.copy(referencePitch = referencePitch, reading = null, tuningConfirmed = false, checkedStrings = emptySet())
+            it.copy(
+                referencePitch = referencePitch,
+                reading = null,
+                tuningConfirmed = false,
+                checkedStrings = if (referencePitch == it.referencePitch) it.checkedStrings else emptySet(),
+            )
         }
     }
 
@@ -624,7 +632,9 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
         )
         pendingConfirmation = confirmationTracker.isConfirmed && (pendingConfirmation || playConfirmation)
         detectionResultRevision++
-        detectionResults.trySend(DetectionResult(captured, displayReading, confirmationTracker.isConfirmed, detectionResultRevision))
+        detectionResults.trySend(
+            DetectionResult(captured, displayReading, confirmationTracker.isConfirmed, rawReading != null, detectionResultRevision),
+        )
     }
 
     private fun applyDetectionResult(result: DetectionResult) {
@@ -640,7 +650,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
                 detectionContextRevision,
             ) {
                 mutableUiState.update {
-                    it.withDetection(result.reading, result.confirmed)
+                    it.withDetection(result.reading, result.confirmed, result.live)
                 }
                 if (pendingConfirmation && result.confirmed) {
                     pendingConfirmation = false

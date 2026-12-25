@@ -180,17 +180,24 @@ class MetronomeScreenTest {
     @Test
     fun detectedSongTempoCanBeApplied() {
         var applyCount = 0
+        val bpm = androidx.compose.runtime.mutableIntStateOf(132)
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
             TuneItAllTheme(darkTheme = false) {
                 MetronomeScreen(
-                    state = MetronomeUiState(detectedBpm = 132, tempoConfidence = 0.88),
+                    state = MetronomeUiState(
+                        settings = MetronomeSettings(bpm = Bpm(bpm.intValue)),
+                        detectedBpm = 132, tempoConfidence = 0.88,
+                    ),
                     phaseProvider = { 0.0 },
-                    onBpmChange = {},
+                    onBpmChange = { bpm.intValue = it },
                     onTap = {},
                     onStart = {},
                     onStop = {},
-                    onApplyDetectedTempo = { applyCount++ },
+                    onApplyDetectedTempo = {
+                        applyCount++
+                        bpm.intValue = 132
+                    },
                     onOpenSettings = {},
                 )
             }
@@ -209,7 +216,12 @@ class MetronomeScreenTest {
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithTag("tempo_song_toggle")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
+        compose.onNodeWithTag("metronome_bpm_input").performScrollTo().performTextClearance()
+        compose.onNodeWithTag("metronome_bpm_input").performTextInput("150")
         compose.onNodeWithTag("tempo_apply").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("metronome_bpm_input").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("132")),
+        )
         compose.runOnIdle { assertEquals(1, applyCount) }
         compose.onNodeWithTag("tempo_song_toggle").performScrollTo().performClick()
         compose.onNodeWithTag("tempo_choose_audio").assertDoesNotExist()

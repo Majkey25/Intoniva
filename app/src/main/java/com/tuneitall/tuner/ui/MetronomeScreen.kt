@@ -286,7 +286,7 @@ private fun BpmControl(state: MetronomeUiState, onBpmChange: (Int) -> Unit) {
         onBpmChange(value)
     }
 
-    LaunchedEffect(state.settings.bpm.value) {
+    LaunchedEffect(state.settings.bpm.value, focused) {
         if (!focused) bpmText = state.settings.bpm.value.toString()
     }
     Row(

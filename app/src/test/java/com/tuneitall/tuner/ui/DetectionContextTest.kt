@@ -42,6 +42,11 @@ class DetectionContextTest {
         assertEquals(setOf(1), stable.checkedStrings)
         val quiet = stable.withDetection(null, false)
         assertEquals(setOf(1), quiet.checkedStrings)
+        val drift = reading.copy(inTune = false, cents = -12.0)
+        val lastFrame = stable.withDetection(drift, true)
+        for (held in listOf(null, drift)) {
+            assertEquals(setOf(1), lastFrame.withDetection(held, false, live = false).checkedStrings)
+        }
         assertTrue(quiet.withDetection(reading.copy(inTune = false, cents = -12.0), false).checkedStrings.isEmpty())
         assertTrue(stable.withoutReading().checkedStrings.isEmpty())
         assertTrue(state.copy(mode = TunerMode.CHROMATIC).withDetection(reading, true).checkedStrings.isEmpty())

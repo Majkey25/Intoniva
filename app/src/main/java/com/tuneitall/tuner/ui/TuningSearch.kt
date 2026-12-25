@@ -8,14 +8,13 @@ import com.tuneitall.tuner.storage.NoteNotation
 internal class TuningSearch(presets: List<TuningPreset>) {
     private val entries = presets.map { preset ->
         val keys = buildSet {
-            add(searchKey(preset.name))
             for (notation in NoteNotation.entries) {
                 val notes = preset.notesLowToHigh.map { noteParts(it, notation) }
-                add(searchKey(notes.joinToString("") { it.letter + it.accidental + it.octave }))
-                add(searchKey(notes.joinToString("") { it.letter + it.accidental }))
+                add(notes.joinToString(" ", " ", " ") { it.letter + it.accidental + it.octave })
+                add(notes.joinToString(" ", " ", " ") { it.letter + it.accidental })
             }
         }
-        preset to keys
+        Entry(preset, normalizeName(preset.name), keys)
     }
 
     fun find(
@@ -25,20 +24,44 @@ internal class TuningSearch(presets: List<TuningPreset>) {
         favoritesOnly: Boolean,
         favorites: Set<String>,
     ): List<TuningPreset> {
-        val key = searchKey(query)
+        val name = normalizeName(query)
+        val sequence = noteSequence(query)
         val pinned = mutableListOf<TuningPreset>()
         val others = mutableListOf<TuningPreset>()
-        for ((preset, keys) in entries) {
+        for ((preset, title, spellings) in entries) {
             if (instrument != null && preset.instrument != instrument) continue
             if (stringCount != null && preset.notesLowToHigh.size != stringCount) continue
             val favorite = preset.id in favorites
             if (favoritesOnly && !favorite) continue
-            if (key.isNotEmpty() && keys.none { key in it }) continue
+            if (name !in title && (sequence == null || spellings.none { sequence in it })) continue
             if (favorite) pinned.add(preset) else others.add(preset)
         }
         return pinned.apply { addAll(others) }
     }
 
-    private fun searchKey(value: String) = value.lowercase().replace('♯', '#').replace('♭', 'b')
-        .filterNot { it.isWhitespace() || it == ',' }
+    private fun normalizeName(value: String) = value.trim().lowercase().replace('♯', '#').replace('♭', 'b')
+
+    // Keep uppercase B separate from a flat. In a compact lowercase run such as eadgbe, b is a note.
+    private fun noteSequence(query: String): String? {
+        val text = query.trim().replace('#', '♯')
+        val input = if (text.length > 2 && text.all { it in 'a'..'g' }) text.uppercase() else text
+        val result = StringBuilder(" ")
+        var index = 0
+        while (index < input.length) {
+            val c = input[index++]
+            if (c.isWhitespace() || c == ',') continue
+            if (c.uppercaseChar() !in 'A'..'G') return null
+            result.append(c.uppercaseChar())
+            when (input.getOrNull(index)) {
+                '♯' -> { result.append('♯'); index++ }
+                '♭', 'b' -> { result.append('♭'); index++ }
+            }
+            if (input.getOrNull(index) == '-') result.append(input[index++])
+            while (index < input.length && input[index].isDigit()) result.append(input[index++])
+            result.append(' ')
+        }
+        return result.toString().takeIf { it.length > 1 }
+    }
+
+    private data class Entry(val preset: TuningPreset, val title: String, val spellings: Set<String>)
 }
