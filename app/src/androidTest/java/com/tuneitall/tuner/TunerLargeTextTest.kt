@@ -51,12 +51,12 @@ class TunerLargeTextTest {
     fun combinedSystemAndAppTextScaleKeepsEveryStatusLabelVisible() {
         compose.setContent { CompactLargeTextTuner(state(), ThemeFont.SYSTEM) }
 
-        compose.onNodeWithTag("tuner_status_tuning").assertTextEquals("Standard E")
-        compose.onNodeWithTag("tuner_status_mode").assertTextEquals(context.getString(R.string.mode_manual))
+        compose.onNodeWithTag("tuner_frequency").assertTextEquals(context.getString(R.string.no_frequency))
+        compose.onNodeWithTag("tuner_direction").assertTextEquals(context.getString(R.string.guide_paused))
         compose.onNodeWithTag("tuner_status_reference").assertTextEquals(
             context.getString(R.string.reference_pitch_value, 440.0),
         )
-        listOf("tuner_status_tuning", "tuner_status_mode", "tuner_status_reference").forEach { tag ->
+        listOf("tuner_frequency", "tuner_direction", "tuner_status_reference").forEach { tag ->
             val result = textLayout(tag)
             assertEquals(2.6f, result.layoutInput.density.fontScale, 0.001f)
             assertFullyLaidOut(tag, result)

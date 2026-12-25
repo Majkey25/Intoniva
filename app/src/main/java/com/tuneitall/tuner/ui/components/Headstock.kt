@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
@@ -57,6 +58,7 @@ fun Headstock(
     notation: NoteNotation,
     onStringSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    checkedStrings: Set<Int> = emptySet(),
 ) {
     require(notes.size == layout.stringCount) { "Headstock notes must match the layout" }
     require(selectedIndex == null || selectedIndex in notes.indices) { "Selected string must fit the headstock" }
@@ -189,6 +191,7 @@ fun Headstock(
                             pegWidth = pegWidth,
                             pegHeight = pegHeight,
                             compact = inline,
+                            checked = leftIndex != null && leftIndex in checkedStrings,
                         )
                         Spacer(modifier = Modifier.width(centerWidth))
                         Peg(
@@ -201,6 +204,7 @@ fun Headstock(
                             pegWidth = pegWidth,
                             pegHeight = pegHeight,
                             compact = inline,
+                            checked = rightIndex != null && rightIndex in checkedStrings,
                         )
                     }
                 }
@@ -220,11 +224,13 @@ private fun Peg(
     pegWidth: Dp,
     pegHeight: Dp,
     compact: Boolean,
+    checked: Boolean,
 ) {
     if (index == null) {
         Spacer(modifier = Modifier.width(pegWidth).height(pegHeight))
         return
     }
+    val checkedDescription = stringResource(R.string.in_tune)
     val selected = index == selectedIndex
     val note = formatNote(notes[index], notation)
     val stringNumber = instrumentStringNumber(index, notes.size)
@@ -259,6 +265,7 @@ private fun Peg(
             .height(pegHeight)
             .semantics {
                 this.selected = selected
+                if (checked) stateDescription = checkedDescription
                 contentDescription = description
             },
     ) {
@@ -269,11 +276,18 @@ private fun Peg(
                 style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                 modifier = Modifier.testTag("headstock_note_$stringNumber"),
             )
-            Text(
-                "$stringNumber",
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.testTag("headstock_number_$stringNumber"),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (checked) {
+                    androidx.compose.material3.Icon(
+                        painterResource(R.drawable.ic_pitch_check), null, modifier = Modifier.size(14.dp),
+                    )
+                }
+                Text(
+                    "$stringNumber",
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.testTag("headstock_number_$stringNumber"),
+                )
+            }
         }
     }
 }

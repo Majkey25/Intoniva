@@ -147,7 +147,7 @@ class StoreScreenshotTest {
             favoriteIds = setOf(tuning.id), customTunings = emptyList(), reading = reading,
             microphoneGranted = true, microphonePermanentlyDenied = false, listening = true,
             referenceTonePlaying = false, error = null, tuningConfirmed = true,
-        )
+        ).withDetection(reading, confirmed = true)
     }
 
     @Composable

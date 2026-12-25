@@ -5,7 +5,9 @@ import com.tuneitall.tuner.model.ReferencePitch
 import com.tuneitall.tuner.model.TuningCatalog
 import com.tuneitall.tuner.storage.NoteNotation
 import com.tuneitall.tuner.tuner.TunerMode
+import com.tuneitall.tuner.tuner.TunerReading
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -29,6 +31,33 @@ class DetectionContextTest {
         error = null,
         audioSettings = TunerProfile.BALANCED.settings,
     )
+
+    @Test
+    fun `string checks require confirmation, survive silence and clear on loss of tuning`() {
+        val note = standard.notesLowToHigh[1]
+        val reading = TunerReading(note, note, 110.0, 0.0, true)
+        val pending = state.withDetection(reading, false)
+        assertTrue(pending.checkedStrings.isEmpty())
+        val stable = pending.withDetection(reading, true)
+        assertEquals(setOf(1), stable.checkedStrings)
+        val quiet = stable.withDetection(null, false)
+        assertEquals(setOf(1), quiet.checkedStrings)
+        assertTrue(quiet.withDetection(reading.copy(inTune = false, cents = -12.0), false).checkedStrings.isEmpty())
+        assertTrue(stable.withoutReading().checkedStrings.isEmpty())
+        assertTrue(state.copy(mode = TunerMode.CHROMATIC).withDetection(reading, true).checkedStrings.isEmpty())
+    }
+
+    @Test
+    fun `unison strings need a manual selection and keep their own checks`() {
+        val note = standard.notesLowToHigh.first()
+        val unison = standard.copy(notesLowToHigh = standard.notesLowToHigh.toMutableList().apply { set(1, note) })
+        val reading = TunerReading(note, note, 82.41, 0.0, true)
+        val auto = state.copy(tuning = unison).withDetection(reading, true)
+        assertTrue(auto.checkedStrings.isEmpty())
+        val manual = auto.copy(mode = TunerMode.MANUAL, selectedString = 1).withDetection(reading, true)
+        assertEquals(1, manual.activeStringIndex)
+        assertEquals(setOf(1), manual.checkedStrings)
+    }
 
     @Test
     fun `detection context rejects every audio-affecting change`() {

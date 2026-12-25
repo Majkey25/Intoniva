@@ -2,6 +2,7 @@ package com.tuneitall.tuner
 
 import android.view.Choreographer
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.SemanticsMatcher
@@ -128,6 +129,30 @@ class MetronomeScreenTest {
         compose.onNodeWithTag("metronome_bpm_input").performTextInput("135")
         compose.onNodeWithTag("metronome_start_stop").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(135, playbackBpm) }
+    }
+
+    @Test
+    fun tempoButtonsAdjustTheDraftAndRespectPlaybackLimits() {
+        val bpm = androidx.compose.runtime.mutableIntStateOf(120)
+        compose.setContent {
+            TuneItAllTheme {
+                MetronomeScreen(
+                    state = MetronomeUiState(settings = MetronomeSettings(bpm = Bpm(bpm.intValue))),
+                    phaseProvider = { 0.0 },
+                    onBpmChange = { bpm.intValue = it },
+                    onTap = {}, onStart = {}, onStop = {}, onOpenSettings = {},
+                )
+            }
+        }
+        compose.onNodeWithTag("metronome_bpm_input").performTextClearance()
+        compose.onNodeWithTag("metronome_bpm_input").performTextInput("199")
+        compose.onNodeWithTag("metronome_bpm_increase").performClick()
+        compose.runOnIdle { assertEquals(200, bpm.intValue) }
+        compose.onNodeWithTag("tempo_double").performClick()
+        compose.runOnIdle { assertEquals(400, bpm.intValue) }
+        compose.onNodeWithTag("tempo_double").assertIsNotEnabled()
+        compose.onNodeWithTag("tempo_half").performClick()
+        compose.runOnIdle { assertEquals(200, bpm.intValue) }
     }
 
     @Test

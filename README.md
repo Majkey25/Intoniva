@@ -15,7 +15,7 @@ analytics, tracking, onboarding, or network permission.
 
 Intoniva is free on [Google Play](https://play.google.com/store/apps/details?id=com.tuneitall.tuner).
 All features are free. There are no subscriptions or paid feature unlocks.
-Latest source version: `0.4.0`. The Play version can lag while
+The latest source version is `0.5.0`. The Play version can lag while
 Google reviews an update.
 
 ## Download
@@ -43,6 +43,8 @@ Switching between them requires a fresh install and can erase local app data.
 - Keeps the display awake while listening, including pauses between notes.
   Leaving the tuner releases the screen-on request.
 - Tap a string to select it and hear its generated reference tone.
+- Check marks identify strings that held their pitch. Tap the reset arrow
+  for another pass. For two strings in unison, select each one manually.
 - Green feedback and a confirmation chime after a stable in-tune reading.
   Silent/DND is respected. Feedback rejection limits the chime feeding back
   into detection; wider ranges and Chromatic mode briefly gate microphone input.
@@ -55,8 +57,8 @@ Switching between them requires a fresh install and can erase local app data.
 
 ### Instruments and tuning library
 
-Open the tuning selector at the top of the tuner to search presets, use
-favorites, or create custom tunings. Intoniva remembers the last selection
+Open the tuning selector to search by name or notes, use favorites, or
+create a tuning. Try `EADGBE` or `D A D G A D`. Intoniva remembers the last selection
 and supports up to 100 saved custom tunings.
 
 | Instrument | Included presets |
@@ -89,7 +91,8 @@ or room equally well.
 
 ### Metronome
 
-- **20 to 400 BPM**, direct numeric entry, increment/decrement controls and tap tempo.
+- **20 to 400 BPM**, numeric entry, plus and minus buttons, and tap tempo.
+  Tap **½×** or **2×** to practice at half or double speed within that range.
 - Animated mechanical pendulum driven by playback timing.
 - Time signatures with 1–12 beats and denominators 2, 4, 8 or 16.
 - One to four subdivisions per beat, accents off or every 2–12 beats,

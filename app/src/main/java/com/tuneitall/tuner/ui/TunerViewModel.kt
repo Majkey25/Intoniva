@@ -80,11 +80,35 @@ data class TunerUiState(
         activeSource = null,
     ),
     val tuningConfirmed: Boolean = false,
+    val checkedStrings: Set<Int> = emptySet(),
 ) {
     val sensitivity: DetectionSensitivity
         get() = audioSettings.sensitivity
 
-    fun withoutReading(): TunerUiState = copy(reading = null, tuningConfirmed = false)
+    fun withoutReading(): TunerUiState = copy(reading = null, tuningConfirmed = false, checkedStrings = emptySet())
+
+    val activeStringIndex: Int?
+        get() = when (mode) {
+            TunerMode.MANUAL -> selectedString
+            TunerMode.CHROMATIC -> null
+            TunerMode.AUTO -> reading?.target?.let { target ->
+                // Two strings in unison need an explicit selection.
+                val notes = tuning.notesLowToHigh
+                notes.indexOf(target).takeIf { it >= 0 && it == notes.lastIndexOf(target) }
+            }
+        }
+
+    fun withDetection(reading: TunerReading?, confirmed: Boolean): TunerUiState {
+        val next = copy(reading = reading, tuningConfirmed = confirmed)
+        val index = next.activeStringIndex ?: return next
+        return when {
+            confirmed && reading?.inTune == true && index !in checkedStrings ->
+                next.copy(checkedStrings = checkedStrings + index)
+            !confirmed && reading?.inTune == false && index in checkedStrings ->
+                next.copy(checkedStrings = checkedStrings - index)
+            else -> next
+        }
+    }
 }
 
 internal fun sameDetectionContext(captured: TunerUiState, current: TunerUiState): Boolean =
@@ -338,6 +362,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
         updateDetectionContext {
             it.copy(
                 tuning = tuning,
+                checkedStrings = emptySet(),
                 selectedString = 0,
                 headstockLayout = layout,
                 reading = null,
@@ -363,8 +388,12 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
         stopReferenceTone()
         preferences.referencePitch = referencePitch
         updateDetectionContext {
-            it.copy(referencePitch = referencePitch, reading = null, tuningConfirmed = false)
+            it.copy(referencePitch = referencePitch, reading = null, tuningConfirmed = false, checkedStrings = emptySet())
         }
+    }
+
+    fun resetStringChecks() {
+        updateDetectionContext { it.withoutReading() }
     }
 
     fun setSensitivity(sensitivity: DetectionSensitivity) {
@@ -384,6 +413,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
             updateDetectionContextLocked {
                 it.copy(
                     audioSettings = settings,
+                    checkedStrings = emptySet(),
                     listening = if (sourceChanged) false else it.listening,
                     audioInputCapabilities = if (sourceChanged) {
                         it.audioInputCapabilities.copy(activeSource = null)
@@ -610,7 +640,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
                 detectionContextRevision,
             ) {
                 mutableUiState.update {
-                    it.copy(reading = result.reading, tuningConfirmed = result.confirmed)
+                    it.withDetection(result.reading, result.confirmed)
                 }
                 if (pendingConfirmation && result.confirmed) {
                     pendingConfirmation = false

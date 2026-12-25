@@ -20,8 +20,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.Role
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
+import kotlin.math.abs
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -76,21 +85,17 @@ fun TunerScreen(
     modifier: Modifier = Modifier,
     onRequestMicrophonePermission: () -> Unit = {},
     onRetryAudio: () -> Unit = {},
+    onResetChecks: () -> Unit = {},
 ) {
     val currentNote = state.reading?.target ?: state.tuning.notesLowToHigh
         .getOrNull(state.selectedString)
         ?.takeIf { state.mode == TunerMode.MANUAL }
     val favorite = state.tuning.id in state.favoriteIds
-    val readingStringIndex = state.reading?.target?.let(state.tuning.notesLowToHigh::indexOf)?.takeIf { it >= 0 }
-    val activeStringIndex = when (state.mode) {
-        TunerMode.AUTO -> readingStringIndex
-        TunerMode.MANUAL -> readingStringIndex ?: state.selectedString
-        TunerMode.CHROMATIC -> null
-    }
+    val confirmed = state.tuningConfirmed && state.reading?.inTune == true
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier
             .then(if (state.listening) Modifier.keepScreenOn() else Modifier)
             .fillMaxSize()
@@ -110,16 +115,17 @@ fun TunerScreen(
 
         ModeSelector(selected = state.mode, onSelected = onModeSelected)
 
-        TunerStatusRow(state.mode, state.tuning.name, state.referencePitch)
+        TunerStatusRow(state)
 
         DetectedNote(
             note = currentNote,
             notation = state.notation,
-            confirmed = state.tuningConfirmed,
+            confirmed = confirmed,
         )
 
         CentsRail(
             cents = state.reading?.cents,
+            tolerance = state.audioSettings.inTuneCents,
             inTune = state.reading?.inTune == true,
             idleText = stringResource(
                 if (state.mode == TunerMode.CHROMATIC) R.string.play_any_note else R.string.no_pitch_detected,
@@ -137,17 +143,14 @@ fun TunerScreen(
         )
 
         if (state.mode != TunerMode.CHROMATIC) {
-            Text(
-                text = stringResource(R.string.tap_string_to_hear),
-                color = MaterialTheme.colorScheme.onBackground,
-                style = MaterialTheme.typography.bodySmall,
-            )
+            StringProgress(state.checkedStrings.size, state.tuning.notesLowToHigh.size, onResetChecks)
 
             Headstock(
                 layout = state.headstockLayout,
                 notes = state.tuning.notesLowToHigh,
-                selectedIndex = activeStringIndex,
-                confirmed = state.tuningConfirmed,
+                selectedIndex = state.activeStringIndex,
+                checkedStrings = state.checkedStrings,
+                confirmed = confirmed,
                 notation = state.notation,
                 onStringSelected = onStringSelected,
                 modifier = Modifier.fillMaxWidth(),
@@ -157,47 +160,108 @@ fun TunerScreen(
 }
 
 @Composable
-private fun TunerStatusRow(mode: TunerMode, tuningName: String, referencePitch: ReferencePitch) {
-    val modeText = stringResource(
-        when (mode) {
-            TunerMode.AUTO -> R.string.mode_auto
-            TunerMode.MANUAL -> R.string.mode_manual
-            TunerMode.CHROMATIC -> R.string.mode_chromatic
-        },
-    )
+private fun StringProgress(count: Int, total: Int, onReset: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("tuner_status"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
     ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = stringResource(R.string.checked_strings, count, total),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (count == total) inTuneColor() else MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.testTag("string_progress"),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                repeat(total) { index ->
+                    val fill = if (index < count) inTuneColor() else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f)
+                    Box(Modifier.weight(1f).heightIn(min = 4.dp).background(fill, RoundedCornerShape(2.dp)))
+                }
+            }
+        }
+        IconButton(onClick = onReset, enabled = count > 0, modifier = Modifier.testTag("reset_strings")) {
+            Icon(painterResource(R.drawable.ic_setting_restart_alt), stringResource(R.string.reset_string_checks))
+        }
+    }
+    Text(
+        text = stringResource(R.string.tap_string_to_hear),
+        color = MaterialTheme.colorScheme.onBackground,
+        style = MaterialTheme.typography.bodySmall,
+        textAlign = TextAlign.Center,
+    )
+}
+
+@Composable
+private fun TunerStatusRow(state: TunerUiState) {
+    val reading = state.reading
+    val direction = when {
+        state.referenceTonePlaying -> R.string.guide_reference
+        reading == null -> if (state.listening) R.string.guide_listening else R.string.guide_paused
+        reading.inTune -> if (state.tuningConfirmed) R.string.in_tune else R.string.guide_hold
+        abs(reading.cents) > 100 -> R.string.guide_check
+        abs(reading.cents) <= state.audioSettings.inTuneCents -> R.string.guide_hold
+        reading.cents < 0 -> R.string.guide_up
+        else -> R.string.guide_down
+    }
+    val color = MaterialTheme.colorScheme.onBackground
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().testTag("tuner_status"),
+    ) {
+        androidx.compose.runtime.key(reading?.target) {
+            FrequencyLabel(reading?.hertz, Modifier.weight(1f))
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.weight(1.45f),
+        ) {
+            val check = direction == R.string.in_tune
+            if (check || direction == R.string.guide_up || direction == R.string.guide_down) {
+                Icon(
+                    painterResource(if (check) R.drawable.ic_pitch_check else R.drawable.ic_pitch_up),
+                    contentDescription = null,
+                    tint = if (check) inTuneColor() else color,
+                    modifier = Modifier.size(20.dp).rotate(if (direction == R.string.guide_down) 180f else 0f),
+                )
+            }
+            Text(
+                text = stringResource(direction),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = color,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("tuner_direction"),
+            )
+        }
         Text(
-            text = if (mode == TunerMode.CHROMATIC) stringResource(R.string.chromatic_tuner) else tuningName,
-            color = MaterialTheme.colorScheme.onBackground,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier
-                .weight(1.2f)
-                .testTag("tuner_status_tuning"),
-        )
-        Text(
-            text = modeText,
-            color = MaterialTheme.colorScheme.onBackground,
-            textAlign = TextAlign.Center,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier
-                .weight(0.8f)
-                .testTag("tuner_status_mode"),
-        )
-        Text(
-            text = stringResource(R.string.reference_pitch_value, referencePitch.hertz),
-            color = MaterialTheme.colorScheme.onBackground,
+            text = stringResource(R.string.reference_pitch_value, state.referencePitch.hertz),
+            color = color,
             textAlign = TextAlign.End,
             style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier
-                .weight(1.3f)
-                .testTag("tuner_status_reference"),
+            modifier = Modifier.weight(1.25f).testTag("tuner_status_reference"),
         )
     }
+}
+
+@Composable
+private fun FrequencyLabel(hertz: Double?, modifier: Modifier) {
+    // Limit text layout and screen-reader updates while keeping the needle at full speed.
+    val latest by rememberUpdatedState(hertz)
+    val shown by produceState(hertz) {
+        snapshotFlow { latest }.conflate().collect {
+            value = it
+            delay(250L)
+        }
+    }
+    Text(
+        text = if (hertz == null) stringResource(R.string.no_frequency)
+            else stringResource(R.string.measured_frequency, shown ?: hertz),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onBackground,
+        modifier = modifier.testTag("tuner_frequency"),
+    )
 }
 
 @Composable
@@ -289,7 +353,6 @@ private fun TunerTopBar(
     onOpenLibrary: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    val textButtonColors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onBackground)
     val favoriteDescription = stringResource(if (favorite) R.string.remove_favorite else R.string.add_favorite)
     val chooseTuningDescription = stringResource(R.string.choose_tuning_current, tuningName)
     Row(
@@ -297,12 +360,18 @@ private fun TunerTopBar(
         modifier = Modifier.fillMaxWidth(),
     ) {
         if (chromatic) {
-            Box(modifier = Modifier.weight(1f))
+            Text(
+                stringResource(R.string.chromatic_tuner),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
         } else {
             OutlinedButton(
                 onClick = onOpenLibrary,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onBackground),
-                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shape = MaterialTheme.shapes.medium,
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 56.dp)
@@ -311,7 +380,7 @@ private fun TunerTopBar(
                         contentDescription = chooseTuningDescription
                     },
             ) {
-                Column(Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
                     Text(
                         text = tuningName,
                         style = MaterialTheme.typography.titleMedium,
@@ -323,14 +392,9 @@ private fun TunerTopBar(
                         color = mutedBackgroundColor(),
                     )
                 }
+                Icon(painterResource(R.drawable.ic_expand_more), contentDescription = null)
             }
-            TextButton(
-                onClick = onToggleFavorite,
-                colors = textButtonColors,
-                modifier = Modifier.semantics { contentDescription = favoriteDescription },
-            ) {
-                Text(if (favorite) "★" else "☆", style = MaterialTheme.typography.headlineSmall)
-            }
+            FavoriteButton(favorite, favoriteDescription, onToggleFavorite)
         }
         IconButton(
             onClick = onOpenSettings,
@@ -360,35 +424,33 @@ internal fun modeSelectorSelectedColors(): ResolvedChipColors = ResolvedChipColo
 private fun ModeSelector(selected: TunerMode, onSelected: (TunerMode) -> Unit) {
     val selectedColors = modeSelectorSelectedColors()
     Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("mode_selector"),
+        modifier = Modifier.fillMaxWidth().selectableGroup()
+            .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium)
+            .padding(3.dp).testTag("mode_selector"),
     ) {
         TunerMode.entries.forEach { mode ->
-            FilterChip(
-                selected = selected == mode,
-                onClick = { onSelected(mode) },
-                label = {
-                    Text(
-                        text = stringResource(
-                            when (mode) {
-                                TunerMode.AUTO -> R.string.mode_auto
-                                TunerMode.MANUAL -> R.string.mode_manual
-                                TunerMode.CHROMATIC -> R.string.mode_chromatic
-                            },
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = selectedColors.container,
-                    selectedLabelColor = selectedColors.content,
-                ),
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp),
-            )
+            val active = mode == selected
+            val label = when (mode) {
+                TunerMode.AUTO -> R.string.mode_auto
+                TunerMode.MANUAL -> R.string.mode_manual
+                TunerMode.CHROMATIC -> R.string.mode_chromatic
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(if (active) selectedColors.container else Color.Transparent)
+                    .selectable(active, role = Role.RadioButton) { onSelected(mode) }
+                    .padding(horizontal = 3.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = stringResource(label),
+                    style = MaterialTheme.typography.labelMedium,
+                    textAlign = TextAlign.Center,
+                    color = if (active) selectedColors.content else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                )
+            }
         }
     }
 }
