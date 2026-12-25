@@ -290,7 +290,7 @@ emulator audio is not treated as microphone evidence.
 Requirements:
 
 - JDK 17
-- Android SDK 36 with Android SDK Command-Line Tools (latest)
+- Android SDK Platform 37 with Android SDK Command-Line Tools (latest)
 - A connected Android 8.0+ device or emulator for live QA
 
 Windows PowerShell:
@@ -390,6 +390,10 @@ Published on this application's GitHub Pages:
 The app is free. This website has no analytics, contact forms, or optional
 tracking cookies. GitHub Pages processes technical hosting data as described
 in the privacy policy. GitHub issues are public; send private requests by email.
+
+## Contributing
+
+Anyone can contribute. See [Contributing](CONTRIBUTING.md) for the fork-and-PR process and how to check your change.
 
 ## Licence
 
