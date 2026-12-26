@@ -15,8 +15,12 @@ analytics, tracking, onboarding, or network permission.
 
 Intoniva is free on [Google Play](https://play.google.com/store/apps/details?id=com.tuneitall.tuner).
 All features are free. There are no subscriptions or paid feature unlocks.
-The latest source version is `0.6.0`. The Play version can lag while
+The latest source version is `0.7.0`. The Play version can lag while
 Google reviews an update.
+
+The [web studio](https://majkey25.github.io/Intoniva/app/) includes a tuner,
+metronome and chord book. Open **Chords** to estimate chords and bass notes in
+a local recording. See the [web guide](web/README.md) for limits and offline use.
 
 ## Download
 
@@ -245,7 +249,10 @@ Start with [YinPitchDetector](app/src/main/java/com/tuneitall/tuner/audio/YinPit
 
 ### Audio and music components
 
-One native Kotlin application module:
+The Kotlin app uses [Blood](blood/) for pitch detection, FFTs and harmonic
+features on 64-bit ARM devices with Android 9 or later.
+On older systems, other architectures or a library load failure, the app
+uses the Kotlin algorithms. The same Blood sources compile to WebAssembly.
 
 - `AudioRecord` mono PCM16 input that prefers unprocessed capture, then clean
   voice recognition, with the processed microphone as the last fallback.
@@ -293,7 +300,9 @@ emulator audio is not treated as microphone evidence.
 Requirements:
 
 - JDK 17
-- Android SDK 36 with Android SDK Command-Line Tools (latest)
+- Android SDK 37.1 with the latest Android SDK Command-Line Tools
+- Android NDK 28.2.13676358, Python 3 and [Blood 0.0.23](https://github.com/anomalyco/blood/releases/tag/v0.0.23).
+  Put `blood` and Python on `PATH`. Gradle builds the native libraries from source.
 - A connected Android 8.0+ device or emulator for live QA
 
 Windows PowerShell:

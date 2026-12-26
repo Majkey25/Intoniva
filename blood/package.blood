@@ -1,0 +1,5 @@
+Package {
+    name: "intoniva"
+    version: "0.7.0"
+    ffi: Ffi { symbols: ["intoniva_*"] }
+}

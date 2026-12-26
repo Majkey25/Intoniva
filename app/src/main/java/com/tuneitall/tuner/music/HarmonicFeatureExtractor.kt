@@ -1,5 +1,6 @@
 package com.tuneitall.tuner.music
 
+import com.tuneitall.tuner.audio.BloodDsp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
@@ -148,10 +149,7 @@ internal class StreamingHarmonicFeatureExtractor(
             checkAnalysisCancellation(isCancelled)
             onsetStrength(standardized, it)
         }
-        val harmonicFrames = standardized.mapTo(ArrayList(standardized.size)) {
-            checkAnalysisCancellation(isCancelled)
-            harmonicSalience(it)
-        }
+        val harmonicFrames = ArrayList<FloatArray>(standardized.size)
         val chordChromas = ArrayList<FloatArray>(standardized.size)
         val observedChromas = ArrayList<FloatArray>(standardized.size)
         val bassChromas = ArrayList<FloatArray>(standardized.size)
@@ -162,6 +160,18 @@ internal class StreamingHarmonicFeatureExtractor(
                 (HARMONIC_BLEND_MAX_FLATNESS - rawFrames[index].spectralFlatness) /
                     (HARMONIC_BLEND_MAX_FLATNESS - HARMONIC_BLEND_MIN_FLATNESS)
                 ).coerceIn(0f, 1f)
+            if (BloodDsp.available) {
+                val harmonics = FloatArray(NOTE_COUNT)
+                val chord = FloatArray(PITCH_CLASS_COUNT)
+                val bass = FloatArray(PITCH_CLASS_COUNT)
+                if (BloodDsp.harmony(standardized[index], harmonicWeight, harmonics, chord, bass)) {
+                    harmonicFrames += harmonics
+                    chordChromas += chord
+                    bassChromas += bass
+                    return@forEach
+                }
+            }
+            harmonicFrames += harmonicSalience(standardized[index])
             val features = FloatArray(NOTE_COUNT) { note ->
                 (1f - harmonicWeight) * standardized[index][note] + harmonicWeight * harmonicFrames[index][note]
             }.also(::normalize)

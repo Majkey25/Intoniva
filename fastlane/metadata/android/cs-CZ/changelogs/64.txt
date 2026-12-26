@@ -1,0 +1,1 @@
+Na zařízeních s 64bitovým procesorem ARM a Androidem 9 nebo novějším teď ladička a analyzátor skladeb používají nativní výpočty výšky tónu a harmonických složek. Na starších telefonech můžete dál ladit a analyzovat skladby bez internetu.

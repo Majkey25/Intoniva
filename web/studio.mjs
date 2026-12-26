@@ -14,7 +14,7 @@ export function playTone(ctx, frequency, duration, level) {
   return osc;
 }
 
-export function setupStudio(el, t, Audio, stopTuner) {
+export function setupStudio(el, t, Audio, stopTuner, pauseRecording) {
   let playing = false, timer, epoch, ctx, lastTick, taps = [];
   const bpm = () => Number(el('bpm').value);
   const meter = () => Number(el('meter').value);
@@ -102,6 +102,7 @@ export function setupStudio(el, t, Audio, stopTuner) {
       if (!el(view + 'Panel').hidden) return;
       if (view !== 'tuner') stopTuner();
       if (view !== 'tempo') stop();
+      if (view !== 'chord') pauseRecording();
       for (const name of views) {
         el(name + 'Panel').hidden = name !== view;
         el(name + 'Tab').setAttribute('aria-pressed', String(name === view));

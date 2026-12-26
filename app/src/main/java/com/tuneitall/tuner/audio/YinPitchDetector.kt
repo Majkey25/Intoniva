@@ -1,5 +1,6 @@
 package com.tuneitall.tuner.audio
 
+import com.tuneitall.tuner.music.FftPlan
 import kotlin.math.abs
 import kotlin.math.PI
 import kotlin.math.cos
@@ -334,6 +335,11 @@ class YinPitchDetector {
 
     private fun calculateDifference(samples: DoubleArray, tauMax: Int, analysisStart: Int) {
         // Short lag ranges cost less directly than two FFTs.
+        if (BloodDsp.available && samples.size <= 65_536) {
+            val size = if (tauMax < FFT_MIN_TAU) 0 else Integer.highestOneBit(samples.size - analysisStart - 1) shl 1
+            val table = if (size == 0) null else FftPlan.forSize(size).twiddles
+            if (BloodDsp.difference(samples, analysisStart, tauMax, difference, size, table)) return
+        }
         if (tauMax >= FFT_MIN_TAU) {
             fftDifference.calculate(samples, tauMax, analysisStart, difference)
             return

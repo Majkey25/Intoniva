@@ -1,5 +1,7 @@
 import {pitch, readout, note, presets, parseTuning} from './dsp.mjs';
 import {setupStudio, playTone} from './studio.mjs';
+import {tuner} from './blood.mjs';
+import {setupRecording} from './recording.mjs';
 
 const $ = id => document.getElementById(id);
 const cz = (navigator.language || '').startsWith('cs');
@@ -252,6 +254,9 @@ async function start(mode) {
       tone.onended = () => { if (session === s) stop(); };
       return;
     }
+    // Keep permission and audio startup inside the original tap. JS handles
+    // the first frame if compilation is slow or Wasm isn't available.
+    tuner().then(run => { if (session === s) s.work.tuner = run; }).catch(() => {});
     const stream = await navigator.mediaDevices.getUserMedia({
       audio:{echoCancellation:false, noiseSuppression:false, autoGainControl:false}, video:false
     });
@@ -285,7 +290,7 @@ $('mic').onclick = () => start('mic');
 $('listen').onclick = () => start('tone');
 populate();
 stop();
-setupStudio($, tr, Audio, stop);
+setupStudio($, tr, Audio, stop, setupRecording($, tr));
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready)
     .then(() => { $('offline').textContent = tr('Available offline','Dostupné offline'); })

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; worker-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; media-src blob:; base-uri 'none'; form-action 'none'; object-src 'none'; worker-src 'self'">
   <meta name="theme-color" content="#f6f3eb">
   <meta name="description" content="Tune by ear or with a microphone. Practise with a metronome and guitar chord diagrams.">
   <link rel="manifest" href="./manifest.webmanifest">
@@ -78,6 +78,17 @@
     <p id="tempoStatus" role="status"></p>
   </section>
   <section id="chordPanel" hidden>
+    <div class="recording">
+      <input id="audioFile" type="file" accept="audio/*" hidden>
+      <div class="fileActions">
+        <button id="chooseFile" aria-describedby="fileHint" class="primary">Analyze a song</button>
+        <button id="clearFile" hidden>Remove</button>
+      </div>
+      <p id="fileHint">Local audio · up to 10 min and 32 MB</p>
+      <audio id="recording" preload="metadata" controls hidden></audio>
+      <p id="fileStatus" role="status"></p>
+      <div id="timeline" hidden></div>
+    </div>
     <h1 id="chordTitle">Chord book</h1>
     <p id="chordHint">Standard guitar · low E to high E</p>
     <div class="line"><label for="chordSelect" id="shapeLabel">Shape</label><select id="chordSelect"></select></div>

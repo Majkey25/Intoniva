@@ -12,4 +12,7 @@ gradlew text eol=lf
 *.yml text eol=lf
 *.png binary
 *.jar binary
+*.wasm binary
+*.blood text eol=lf
+*.c text eol=lf
 app/src/main/res/raw/*.txt text eol=lf

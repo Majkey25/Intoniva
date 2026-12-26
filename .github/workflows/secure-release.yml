@@ -65,6 +65,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-provider: basic
+      - name: Install Blood and the Android NDK
+        if: fromJSON(steps.source.outputs.version_code) >= 64
+        run: bash tools/setup-blood.sh
       - name: Build without signing secrets or write authority
         run: |
           chmod +x gradlew

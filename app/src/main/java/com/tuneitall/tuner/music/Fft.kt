@@ -1,5 +1,6 @@
 package com.tuneitall.tuner.music
 
+import com.tuneitall.tuner.audio.BloodDsp
 import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.math.PI
 import kotlin.math.cos
@@ -8,7 +9,12 @@ import kotlin.math.sin
 internal fun fft(real: DoubleArray, imaginary: DoubleArray, isCancelled: () -> Boolean = { false }) {
     require(real.size == imaginary.size && real.size.countOneBits() == 1)
     checkAnalysisCancellation(isCancelled)
-    if (real.size > 1) FftPlan.forSize(real.size).transform(real, imaginary, isCancelled)
+    if (real.size > 1) {
+        val plan = FftPlan.forSize(real.size)
+        val transformed = BloodDsp.available && real.size >= 4 &&
+            BloodDsp.transform(real, imaginary, plan.twiddles) { checkAnalysisCancellation(isCancelled) }
+        if (!transformed) plan.transform(real, imaginary, isCancelled)
+    }
     checkAnalysisCancellation(isCancelled)
 }
 
@@ -17,7 +23,7 @@ internal class FftPlan private constructor(private val size: Int) {
     private val reversed = IntArray(size)
 
     // Six consecutive values per butterfly, stage after stage: cos and sin of k, 2k and 3k steps.
-    private val twiddles: DoubleArray
+    val twiddles: DoubleArray
     private val startsWithPairs = Integer.numberOfTrailingZeros(size) % 2 == 1
 
     init {

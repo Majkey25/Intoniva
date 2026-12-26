@@ -4,6 +4,9 @@ The components and assets below retain their own licenses.
 
 ## Runtime components
 
+- [Blood 0.0.23](https://github.com/anomalyco/blood/releases/tag/v0.0.23) runtime, MIT.
+  The [license](app/src/main/assets/third_party/blood-LICENSE.txt) ships in both the Android and web apps.
+
 - AndroidX Core, Activity, Lifecycle, Compose, and Material 3: Apache License 2.0
 - Material Design settings, back and outlined setting icons by Google: Apache License 2.0.
   Setting icons use `google/material-design-icons` commit
