@@ -35,5 +35,6 @@ jobs:
           export BLOOD_WASM_LD="${BLOOD_CC%/*}/wasm-ld"
           blood check
           blood lint
+          blood test --engine vm
           blood build intoniva --target wasm32-unknown --release --emit cdylib -o "$RUNNER_TEMP/intoniva.wasm"
           cmp "$RUNNER_TEMP/intoniva.wasm" ../web/intoniva.wasm
