@@ -27,6 +27,15 @@ class TuningSearchTest {
     }
 
     @Test
+    fun `mixed enharmonic names and optional octaves match consecutive strings`() {
+        assertTrue("guitar-6-standard-e-flat" in guitar("Eb2 / G♯ / Db3 / F# / Bb3 / D♯"))
+        assertTrue("guitar-6-standard" in guitar("E2-A-D3-G-B-E4"))
+        assertTrue("guitar-6-standard" !in guitar("E3-A-D3"))
+        assertTrue("guitar-6-standard" !in guitar("G3-E4"))
+        assertTrue(guitar("E9999999999999999 A").isEmpty())
+    }
+
+    @Test
     fun `favorites stay first and filters combine with the query`() {
         val favorites = setOf("bass-4-standard")
         val results = index.find("EADG", null, null, false, favorites)

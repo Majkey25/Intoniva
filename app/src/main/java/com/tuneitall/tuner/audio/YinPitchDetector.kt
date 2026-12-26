@@ -190,6 +190,10 @@ class YinPitchDetector {
 
         val rms = calculateRms(analysisSamples, analysisStart)
         val peak = calculatePeak(analysisSamples)
+        // Constant PCM has no period. Keep frame validation and level reporting even for DC.
+        if (analysisSamples.all { it == analysisSamples[0] }) {
+            return PitchFrame(emptyList(), rms, peak, 1.0)
+        }
         ensureCapacity(tauMax + 1)
         calculateDifference(analysisSamples, tauMax, analysisStart)
         calculateCumulativeMean(tauMax)

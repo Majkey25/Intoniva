@@ -1,25 +1,123 @@
-import {note,presets,parseTuning,tappedBpm} from './dsp.mjs';
-const el=id=>document.getElementById(id),cz=document.documentElement.lang==='cs',t=(en,cs)=>cz?cs:en;
-if(cz)for(const [k,v] of Object.entries({tunerTab:'Ladička',customTitle:'Vlastní ladění',customSave:'Uložit ladění',tempoHint:'Vizuální metronom · vyťukej nebo nastav tempo',meterLabel:'Dob v taktu',tap:'Vyťukat tempo'}))el(k).textContent=v;
-function strings(){const group=el('strings');group.replaceChildren();const values=presets[el('preset').value]||[];if(!values.length)return;for(const m of [null,...values]){const b=document.createElement('button');b.textContent=m===null?'Auto':note(m);const val=m===null?'':String(m);b.setAttribute('aria-pressed',String(el('target').value===val));b.onclick=()=>{el('target').value=val;el('target').dispatchEvent(new Event('change'));};group.append(b)}}
-el('preset').addEventListener('change',strings);el('target').addEventListener('change',strings);strings();
-el('customSave').onclick=()=>{const vals=parseTuning(el('customNotes').value);if(!vals){el('customMessage').textContent=t('Use notes with octave, e.g. G0 D1 G1 C2 F2 (F♯ = F#).','Zadej noty s oktávou, např. G0 D1 G1 C2 F2 (Fis = F#).');return}presets.Custom=vals;let stored=true;try{localStorage.setItem('intoniva.custom.v1',JSON.stringify(vals))}catch{stored=false}if(!Array.from(el('preset').options).some(o=>o.value==='Custom'))el('preset').add(new Option(t('Custom','Vlastní'),'Custom'));el('preset').value='Custom';el('preset').dispatchEvent(new Event('change'));el('customMessage').textContent=stored?t('Saved on this device.','Uloženo v zařízení.'):t('Ready for this session only.','Jen pro tuto relaci.')};
-let playing=false,frame=0,epoch=0,beat=-1,taps=[];const bpm=()=>Number(el('bpm').value),meter=()=>Number(el('meter').value);
-function paint(i){el('beats').replaceChildren();for(let j=0;j<meter();j++){let dot=document.createElement('span');if(i===j)dot.className='on';el('beats').append(dot)}}
-function tick(){if(!playing)return;const next=Math.floor((performance.now()-epoch)*bpm()/60000)%meter();if(next!==beat){beat=next;paint(beat)}frame=requestAnimationFrame(tick)}
-function reset(){epoch=performance.now();beat=-1;paint(-1);el('tempoValue').textContent=bpm();el('tempoRun').textContent=playing?t('Stop pulse','Zastavit puls'):t('Start pulse','Spustit puls');el('tempoRun').setAttribute('aria-pressed',String(playing))}
-function stop(){playing=false;cancelAnimationFrame(frame);reset()}
-el('tempoRun').onclick=()=>{if(playing){stop();return}playing=true;reset();tick()};
-function setBpm(n){el('bpm').value=Math.min(400,Math.max(20,n));reset()}el('bpm').oninput=reset;el('meter').onchange=reset;el('slower').onclick=()=>setBpm(bpm()-1);el('faster').onclick=()=>setBpm(bpm()+1);
-el('tap').onclick=()=>{const now=performance.now();if(now-(taps.at(-1)??now)>3300)taps=[];taps=[...taps.slice(-5),now];let n=tappedBpm(taps);if(n)setBpm(n)};
-function view(tempo){el('chordPanel').hidden=true;el('chordTab').setAttribute('aria-pressed','false');if(tempo&&el('mic').getAttribute('aria-pressed')==='true')el('mic').click();if(!tempo)stop();el('tempoPanel').hidden=!tempo;el('tunerPanel').hidden=tempo;el('tunerTab').setAttribute('aria-pressed',String(!tempo));el('tempoTab').setAttribute('aria-pressed',String(tempo))}
-el('tunerTab').onclick=()=>view(false);el('tempoTab').onclick=()=>view(true);document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});window.addEventListener('pagehide',stop);reset();
+import {tappedBpm} from './dsp.mjs';
 
-const shapes={C:'x32010',D:'xx0232',Dm:'xx0231',D7:'xx0212',E:'022100',Em:'022000',E7:'020100',G:'320003',A:'x02220',Am:'x02210',A7:'x02020',Cmaj7:'x32000',Asus2:'x02200',Dsus4:'xx0233'};
-if(cz){el('chordTab').textContent='Akordy';el('chordTitle').textContent='Kniha akordů';el('chordHint').textContent='Standardní kytara · struny od hlubokého E po vysoké E.';el('shapeLabel').textContent='Hmat';el('chordKey').textContent='× tlumit · ○ prázdná · ● přitlačit'}
-for(const k of Object.keys(shapes))el('chordSelect').add(new Option(k,k));
-function shape(){const key=el('chordSelect').value,seq=shapes[key];const ns='http://www.w3.org/2000/svg';let svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 240 212');svg.setAttribute('role','img');svg.setAttribute('aria-label',key+' · '+seq.split('').join(' '));
- const line=(x,y,X,Y,w)=>{const l=document.createElementNS(ns,'line');for(const [a,v] of Object.entries({x1:x,y1:y,x2:X,y2:Y,stroke:'#776e5a','stroke-width':w}))l.setAttribute(a,v);svg.append(l)};
- for(let i=0;i<=4;i++)line(35,37+i*39,205,37+i*39,i?1.5:5);
- [...seq].forEach((v,i)=>{const x=35+i*34;line(x,37,x,193,2);const n=document.createElementNS(ns,v==='x'||v==='0'?'text':'circle');if(n.tagName==='text'){n.setAttribute('x',x);n.setAttribute('y',25);n.setAttribute('text-anchor','middle');n.textContent=v==='x'?'×':'○'}else{n.setAttribute('cx',x);n.setAttribute('cy',37+(Number(v)-.5)*39);n.setAttribute('r',10)}n.setAttribute('fill','#335040');svg.append(n)});el('chordDraw').replaceChildren(svg)}
-el('chordSelect').onchange=shape;shape();el('chordTab').onclick=()=>{view(true);stop();el('tunerPanel').hidden=true;el('tempoPanel').hidden=true;el('chordPanel').hidden=false;el('tempoTab').setAttribute('aria-pressed','false');el('chordTab').setAttribute('aria-pressed','true')};
+export function playTone(ctx, frequency, duration, level) {
+  const osc = ctx.createOscillator(), gain = ctx.createGain(), now = ctx.currentTime;
+  osc.frequency.value = frequency;
+  gain.gain.setValueAtTime(0, now);
+  gain.gain.linearRampToValueAtTime(level, now + .006);
+  gain.gain.setValueAtTime(level, now + duration * .7);
+  gain.gain.linearRampToValueAtTime(0, now + duration);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + duration);
+  return osc;
+}
+
+export function setupStudio(el, t, Audio, stopTuner) {
+  let playing = false, timer, epoch, ctx, lastTick, taps = [];
+  const bpm = () => Number(el('bpm').value);
+  const meter = () => Number(el('meter').value);
+  function paint(i) {
+    const beats = el('beats');
+    if (beats.children.length !== meter()) {
+      beats.replaceChildren();
+      for (let j = 0; j < meter(); j++) beats.append(document.createElement('span'));
+    }
+    for (let j = 0; j < meter(); j++) beats.children[j].className = i === j ? 'on' : '';
+  }
+  function tick() {
+    const interval = 60000 / bpm();
+    const current = Math.floor((performance.now() - epoch) / interval);
+    const beat = current % meter();
+    if (current !== lastTick) {
+      lastTick = current;
+      paint(beat);
+      if (ctx?.state === 'running') playTone(ctx, beat === 0 ? 1100 : 780, .035, .12);
+    }
+    // Anchor deadlines to the first beat and skip missed beats after a stall.
+    timer = setTimeout(tick, Math.max(1, Math.ceil(epoch + (current + 1) * interval - performance.now())));
+  }
+  function reset() {
+    clearTimeout(timer);
+    epoch = performance.now();
+    lastTick = -1;
+    el('tempoValue').textContent = bpm();
+    el('tempoRun').textContent = playing ? t('Stop metronome','Zastavit metronom') : t('Start metronome','Spustit metronom');
+    el('tempoRun').setAttribute('aria-pressed', String(playing));
+    if (playing) tick();
+    else paint(-1);
+  }
+  function silence() {
+    ctx?.close().catch(() => {});
+    ctx = null;
+  }
+  function sound() {
+    silence();
+    el('tempoStatus').textContent = '';
+    if (!playing || !el('click').checked) return;
+    function failed() {
+      silence();
+      el('click').checked = false;
+      el('tempoStatus').textContent = t('Sound unavailable. Follow the lights.', 'Zvuk není dostupný. Sleduj ukazatel.');
+    }
+    try {
+      const current = new Audio();
+      ctx = current;
+      current.resume().catch(() => { if (ctx === current) failed(); });
+    } catch { failed(); }
+  }
+  function stop() {
+    playing = false;
+    silence();
+    reset();
+  }
+  el('click').onchange = sound;
+  el('tempoRun').onclick = () => {
+    if (playing) return stop();
+    playing = true;
+    sound();
+    reset();
+  };
+  function setBpm(n) {
+    el('bpm').value = Math.max(20, Math.min(400, Math.round(n)));
+    reset();
+  }
+  el('bpm').oninput = reset;
+  el('meter').onchange = reset;
+  el('slower').onclick = () => setBpm(bpm() - 1);
+  el('faster').onclick = () => setBpm(bpm() + 1);
+  el('half').onclick = () => setBpm(bpm() / 2);
+  el('twice').onclick = () => setBpm(bpm() * 2);
+  el('tap').onclick = () => {
+    const now = performance.now();
+    if (now - (taps.at(-1) ?? now) > 3300) taps = [];
+    taps = [...taps.slice(-5), now];
+    const next = tappedBpm(taps);
+    if (next) setBpm(next);
+  };
+  const views = ['tuner', 'tempo', 'chord'];
+  for (const view of views) {
+    el(view + 'Tab').onclick = () => {
+      if (!el(view + 'Panel').hidden) return;
+      if (view !== 'tuner') stopTuner();
+      if (view !== 'tempo') stop();
+      for (const name of views) {
+        el(name + 'Panel').hidden = name !== view;
+        el(name + 'Tab').setAttribute('aria-pressed', String(name === view));
+      }
+    };
+  }
+  function hide() { stopTuner(); stop(); }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hide(); });
+  window.addEventListener('pagehide', hide);
+  reset();
+
+  const shapes={C:'x32010',D:'xx0232',Dm:'xx0231',D7:'xx0212',E:'022100',Em:'022000',E7:'020100',G:'320003',A:'x02220',Am:'x02210',A7:'x02020',Cmaj7:'x32000',Asus2:'x02200',Dsus4:'xx0233'};
+  for(const k of Object.keys(shapes))el('chordSelect').add(new Option(k,k));
+  function shape(){const key=el('chordSelect').value,seq=shapes[key];const ns='http://www.w3.org/2000/svg';let svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 240 212');svg.setAttribute('role','img');svg.setAttribute('aria-label',key+' · '+seq.split('').join(' '));
+   const line=(x,y,X,Y,w)=>{const l=document.createElementNS(ns,'line');for(const [a,v] of Object.entries({x1:x,y1:y,x2:X,y2:Y,stroke:'#776e5a','stroke-width':w}))l.setAttribute(a,v);svg.append(l)};
+   for(let i=0;i<=4;i++)line(35,37+i*39,205,37+i*39,i?1.5:5);
+   [...seq].forEach((v,i)=>{const x=35+i*34;line(x,37,x,193,2);const n=document.createElementNS(ns,v==='x'||v==='0'?'text':'circle');if(n.tagName==='text'){n.setAttribute('x',x);n.setAttribute('y',25);n.setAttribute('text-anchor','middle');n.textContent=v==='x'?'×':'○'}else{n.setAttribute('cx',x);n.setAttribute('cy',37+(Number(v)-.5)*39);n.setAttribute('r',10)}n.setAttribute('fill','#335040');svg.append(n)});el('chordDraw').replaceChildren(svg)}
+  el('chordSelect').onchange=shape;shape();
+}

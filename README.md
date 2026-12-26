@@ -15,7 +15,7 @@ analytics, tracking, onboarding, or network permission.
 
 Intoniva is free on [Google Play](https://play.google.com/store/apps/details?id=com.tuneitall.tuner).
 All features are free. There are no subscriptions or paid feature unlocks.
-The latest source version is `0.5.0`. The Play version can lag while
+The latest source version is `0.6.0`. The Play version can lag while
 Google reviews an update.
 
 ## Download
