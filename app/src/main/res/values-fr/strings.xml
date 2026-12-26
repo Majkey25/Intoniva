@@ -178,7 +178,7 @@
     <string name="cancel">Annuler</string>
     <string name="delete_custom_tuning_title">Supprimer l’accordage personnalisé ?</string>
     <string name="delete_custom_tuning_message">%1$s sera supprimé de cet appareil.</string>
-    <string name="search_tunings">Nom ou notes (EADGBE)</string>
+    <string name="search_tunings">Nom ou notes</string>
     <string name="clear_search">Effacer la recherche</string>
     <string name="reset_tuning_filters">Réinitialiser les filtres</string>
     <string name="guide_up">Montez</string>

@@ -84,6 +84,7 @@ fun TuningLibraryScreen(
                     value = query,
                     onValueChange = { query = it },
                     label = { Text(stringResource(R.string.search_tunings)) },
+                    placeholder = { Text("EADGBE") },
                     leadingIcon = { Icon(painterResource(R.drawable.ic_search_tunings), null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {

@@ -178,7 +178,7 @@
     <string name="cancel">Cancelar</string>
     <string name="delete_custom_tuning_title">¿Eliminar afinación personalizada?</string>
     <string name="delete_custom_tuning_message">%1$s se eliminará de este dispositivo.</string>
-    <string name="search_tunings">Nombre o notas (EADGBE)</string>
+    <string name="search_tunings">Nombre o notas</string>
     <string name="clear_search">Borrar búsqueda</string>
     <string name="reset_tuning_filters">Restablecer filtros</string>
     <string name="guide_up">Sube el tono</string>

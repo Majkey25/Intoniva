@@ -180,7 +180,7 @@
     <string name="cancel">Zrušit</string>
     <string name="delete_custom_tuning_title">Smazat vlastní ladění?</string>
     <string name="delete_custom_tuning_message">Ladění %1$s bude z tohoto zařízení odstraněno.</string>
-    <string name="search_tunings">Název nebo tóny (EADGBE)</string>
+    <string name="search_tunings">Název nebo tóny</string>
     <string name="clear_search">Vymazat hledání</string>
     <string name="reset_tuning_filters">Zrušit filtry</string>
     <string name="guide_up">Zvyš tón</string>

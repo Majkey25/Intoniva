@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -204,7 +205,8 @@ private fun TunerStatusRow(state: TunerUiState) {
         reading.cents < 0 -> R.string.guide_up
         else -> R.string.guide_down
     }
-    val color = MaterialTheme.colorScheme.onBackground
+    val stacked = LocalDensity.current.fontScale > 1.4f
+    if (stacked) DirectionLabel(direction, Modifier.fillMaxWidth())
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().testTag("tuner_status"),
@@ -212,35 +214,42 @@ private fun TunerStatusRow(state: TunerUiState) {
         androidx.compose.runtime.key(reading?.target) {
             FrequencyLabel(reading?.hertz, Modifier.weight(1f))
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.weight(1.45f),
-        ) {
-            val check = direction == R.string.in_tune
-            if (check || direction == R.string.guide_up || direction == R.string.guide_down) {
-                Icon(
-                    painterResource(if (check) R.drawable.ic_pitch_check else R.drawable.ic_pitch_up),
-                    contentDescription = null,
-                    tint = if (check) inTuneColor() else color,
-                    modifier = Modifier.size(20.dp).rotate(if (direction == R.string.guide_down) 180f else 0f),
-                )
-            }
-            Text(
-                text = stringResource(direction),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = color,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.testTag("tuner_direction"),
-            )
-        }
+        if (!stacked) DirectionLabel(direction, Modifier.weight(1.45f))
         Text(
             text = stringResource(R.string.reference_pitch_value, state.referencePitch.hertz),
-            color = color,
+            color = MaterialTheme.colorScheme.onBackground,
             textAlign = TextAlign.End,
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.weight(1.25f).testTag("tuner_status_reference"),
+        )
+    }
+}
+
+@Composable
+private fun DirectionLabel(direction: Int, modifier: Modifier) {
+    val color = MaterialTheme.colorScheme.onBackground
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+        modifier = modifier,
+    ) {
+        val check = direction == R.string.in_tune
+        val showIcon = check || direction == R.string.guide_up || direction == R.string.guide_down
+        if (showIcon) {
+            Icon(
+                painterResource(if (check) R.drawable.ic_pitch_check else R.drawable.ic_pitch_up),
+                contentDescription = null,
+                tint = if (check) inTuneColor() else color,
+                modifier = Modifier.size(20.dp).rotate(if (direction == R.string.guide_down) 180f else 0f),
+            )
+        }
+        Text(
+            text = stringResource(direction),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = color,
+            textAlign = TextAlign.Center,
+            modifier = (if (showIcon) Modifier else Modifier.fillMaxWidth()).testTag("tuner_direction"),
         )
     }
 }
@@ -423,7 +432,8 @@ internal fun modeSelectorSelectedColors(): ResolvedChipColors = ResolvedChipColo
 @Composable
 private fun ModeSelector(selected: TunerMode, onSelected: (TunerMode) -> Unit) {
     val selectedColors = modeSelectorSelectedColors()
-    Row(
+    FlowRow(
+        maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.4f) 1 else TunerMode.entries.size,
         modifier = Modifier.fillMaxWidth().selectableGroup()
             .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.medium)
             .padding(3.dp).testTag("mode_selector"),
@@ -445,6 +455,7 @@ private fun ModeSelector(selected: TunerMode, onSelected: (TunerMode) -> Unit) {
             ) {
                 Text(
                     text = stringResource(label),
+                    modifier = Modifier.fillMaxWidth(),
                     style = MaterialTheme.typography.labelMedium,
                     textAlign = TextAlign.Center,
                     color = if (active) selectedColors.content else MaterialTheme.colorScheme.onSurface,
