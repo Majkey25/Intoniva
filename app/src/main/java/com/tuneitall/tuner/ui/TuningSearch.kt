@@ -44,7 +44,7 @@ internal class TuningSearch(presets: List<TuningPreset>) {
     // Keep uppercase B separate from a flat. In a compact lowercase run such as eadgbe, b is a note.
     private fun noteSequence(query: String): String? {
         val text = query.trim().replace('#', '♯')
-        val input = if (text.length > 2 && text.all { it in 'a'..'g' }) text.uppercase() else text
+        val input = if (text.length > 2 && text.drop(1).all { it in 'a'..'g' }) text.uppercase() else text
         val result = StringBuilder(" ")
         var index = 0
         while (index < input.length) {

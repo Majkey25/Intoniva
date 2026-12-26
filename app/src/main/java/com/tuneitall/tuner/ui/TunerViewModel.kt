@@ -88,27 +88,25 @@ data class TunerUiState(
     fun withoutReading(): TunerUiState = copy(reading = null, tuningConfirmed = false, checkedStrings = emptySet())
 
     val activeStringIndex: Int?
-        get() = when (mode) {
-            TunerMode.MANUAL -> selectedString
-            TunerMode.CHROMATIC -> null
-            TunerMode.AUTO -> reading?.target?.let { target ->
-                // Two strings in unison need an explicit selection.
-                val notes = tuning.notesLowToHigh
-                notes.indexOf(target).takeIf { it >= 0 && it == notes.lastIndexOf(target) }
-            }
-        }
+        get() = stringIndex(reading)
 
-    fun withDetection(reading: TunerReading?, confirmed: Boolean, live: Boolean = reading != null): TunerUiState {
-        val next = copy(reading = reading, tuningConfirmed = confirmed)
-        // A held reading is display-only. Silence must not add or remove a check.
-        if (!live) return next
-        val index = next.activeStringIndex ?: return next
+    private fun stringIndex(sample: TunerReading?): Int? = when (mode) {
+        TunerMode.MANUAL -> selectedString
+        TunerMode.CHROMATIC -> null
+        TunerMode.AUTO -> sample?.target?.let { target ->
+            // Two strings in unison need an explicit selection.
+            val notes = tuning.notesLowToHigh
+            notes.indexOf(target).takeIf { it >= 0 && it == notes.lastIndexOf(target) }
+        }
+    }
+
+    fun checksAfter(sample: TunerReading?, confirmed: Boolean, previous: Set<Int> = checkedStrings): Set<Int> {
+        if (sample == null) return previous
+        val index = stringIndex(sample) ?: return previous
         return when {
-            confirmed && reading?.inTune == true && index !in checkedStrings ->
-                next.copy(checkedStrings = checkedStrings + index)
-            !confirmed && reading?.inTune == false && index in checkedStrings ->
-                next.copy(checkedStrings = checkedStrings - index)
-            else -> next
+            confirmed && sample.inTune && index !in previous -> previous + index
+            !confirmed && !sample.inTune && index in previous -> previous - index
+            else -> previous
         }
     }
 }
@@ -132,7 +130,7 @@ private data class DetectionResult(
     val captured: DetectionCallbackToken,
     val reading: TunerReading?,
     val confirmed: Boolean,
-    val live: Boolean,
+    val checkedStrings: Set<Int>,
     val revision: Long,
 )
 
@@ -177,6 +175,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
     private var detectionContextRevision = 0L
     private var detectionResultRevision = 0L
     private var pendingConfirmation = false
+    private var stringChecks: Set<Int> = emptySet()
     @Volatile
     private var referenceGeneration = 0L
     @Volatile
@@ -631,9 +630,11 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
             settings.confirmationMillis,
         )
         pendingConfirmation = confirmationTracker.isConfirmed && (pendingConfirmation || playConfirmation)
+        // The channel may skip a short-lived confirmation. Accumulate real samples before conflation.
+        stringChecks = captured.state.checksAfter(rawReading, confirmationTracker.isConfirmed, stringChecks)
         detectionResultRevision++
         detectionResults.trySend(
-            DetectionResult(captured, displayReading, confirmationTracker.isConfirmed, rawReading != null, detectionResultRevision),
+            DetectionResult(captured, displayReading, confirmationTracker.isConfirmed, stringChecks, detectionResultRevision),
         )
     }
 
@@ -650,7 +651,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
                 detectionContextRevision,
             ) {
                 mutableUiState.update {
-                    it.withDetection(result.reading, result.confirmed, result.live)
+                    it.copy(reading = result.reading, tuningConfirmed = result.confirmed, checkedStrings = result.checkedStrings)
                 }
                 if (pendingConfirmation && result.confirmed) {
                     pendingConfirmation = false
@@ -760,6 +761,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
         engine.reset()
         readingRetainer.reset()
         confirmationTracker.reset()
+        stringChecks = mutableUiState.value.checkedStrings
         pendingConfirmation = false
         // The speaker/room tail outlives a mode, tuning, or settings change.
     }
