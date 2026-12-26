@@ -69,6 +69,9 @@ class ReleaseBundleFixture {
                 if (name.equals("BUNDLE-METADATA/com.android.tools/r8.json") && args[2].equals("r8-missing")) {
                     changes++; continue;
                 }
+                if (name.equals("base/lib/arm64-v8a/libintoniva.so") && args[2].equals("native-missing")) {
+                    changes++; continue;
+                }
                 byte[] bytes;
                 try (var stream = input.getInputStream(entry)) { bytes = stream.readAllBytes(); }
                 if (name.equals("base/dex/classes.dex") && args[2].startsWith("dex-")) {
@@ -202,6 +205,7 @@ class ReleaseBundleFixture {
 '@)
     foreach ($case in @(
         @{ Variant = "native-code"; Error = "Optimized release must not contain unused native libraries" },
+        @{ Variant = "native-missing"; Error = "Optimized release must not contain unused native libraries" },
         @{ Variant = "dex-bridge"; Error = "Release still references the removed graphics-path native bridge" },
         @{ Variant = "dex-window-color"; Error = "Release still references deprecated system-bar color setters" },
         @{ Variant = "r8-missing"; Error = "R8 optimization metadata is missing" },
@@ -220,7 +224,7 @@ class ReleaseBundleFixture {
         & java --class-path $BundletoolPath $fixtureSource (Join-Path $outputs "bundle/release/app-release.aab") (Join-Path $scratch "bundle/release/app-release.aab") $case.Variant
         if ($LASTEXITCODE -ne 0) { throw "Could not create adversarial release fixture" }
         Assert-Rejected $invalid $case.Variant $case.Error
-        if ($case.Variant.StartsWith('r8-') -or $case.Variant.StartsWith('dex-') -or $case.Variant -eq 'native-code') { continue }
+        if ($case.Variant.StartsWith('r8-') -or $case.Variant.StartsWith('dex-') -or $case.Variant.StartsWith('native-')) { continue }
 
         # Keep the approved AAB intact while substituting a same-identity APK.
         $apkSet = Join-Path $scratch "mutated.apks"

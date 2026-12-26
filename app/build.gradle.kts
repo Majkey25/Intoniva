@@ -28,6 +28,7 @@ require(releaseSigningValues.none { !it.isNullOrBlank() } || releaseSigningEnabl
 }
 
 android {
+    ndkVersion = "28.2.13676358"
     namespace = "com.tuneitall.tuner"
     compileSdk {
         version = release(37) { minorApiLevel = 1 }
@@ -37,8 +38,8 @@ android {
         applicationId = "com.tuneitall.tuner"
         minSdk = 26
         targetSdk = 36
-        versionCode = 63
-        versionName = "0.6.0"
+        versionCode = 64
+        versionName = "0.7.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "DISTRIBUTION_CHANNEL", "\"${distributionChannel ?: "play"}\"")
         buildConfigField("String", "SUPPORT_URL", "\"${if (distributionChannel == "github") donationUrl else ""}\"")
@@ -125,6 +126,20 @@ tasks.configureEach {
 kotlin {
     jvmToolchain(17)
 }
+
+val bloodJni = layout.buildDirectory.dir("generated/blood/jniLibs")
+val ndkHome = androidComponents.sdkComponents.ndkDirectory
+val buildBlood = tasks.register<Exec>("buildBlood") {
+    val script = rootProject.file("tools/build-blood.py")
+    val python = if (System.getProperty("os.name").startsWith("Windows")) "python" else "python3"
+    inputs.file(script)
+    inputs.files(rootProject.fileTree("blood") { include("*.blood", "*.c", "*.h") })
+    inputs.property("ndkVersion", android.ndkVersion)
+    outputs.dir(bloodJni)
+    commandLine(python, script, "intoniva", ndkHome.get(), bloodJni.get())
+}
+android.sourceSets.getByName("main").jniLibs.directories.add(bloodJni.get().asFile.absolutePath)
+tasks.named("preBuild") { dependsOn(buildBlood) }
 
 dependencies {
     implementation("com.google.android.play:age-signals:0.0.6")

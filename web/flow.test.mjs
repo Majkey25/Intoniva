@@ -20,9 +20,10 @@ test('settings, pitch, hiding, permission denial and a late grant after switchin
  let audio;
  class AC{constructor(){audio=this;this.sampleRate=48000;this.state='running'}async resume(){}async close(){closes++;this.state='closed'}createMediaStreamSource(){return {connect(){},disconnect(){}}}createAnalyser(){return {disconnect(){},getFloatTimeDomainData(a){for(let i=0;i<a.length;i++)a[i]=.4*Math.sin(2*Math.PI*24.5*i/48000)}}}}
  const document={hidden:false,createElement:element,createElementNS:element,getElementById:el,addEventListener(k,v){events[k]=v}};
- const context={pitch,readout,note,presets,document,setTimeout,clearTimeout,performance,window:{AudioContext:AC,addEventListener(k,v){events[k]=v}},navigator:{language:'en',mediaDevices:{async getUserMedia(){if(denied)throw Object.assign(new Error(),{name:'NotAllowedError'});return {getTracks:()=>[track]}}}},
+ const context={pitch,readout,note,presets,tuner:async()=>{throw Error('no wasm')},document,setTimeout,clearTimeout,performance,window:{AudioContext:AC,addEventListener(k,v){events[k]=v}},navigator:{language:'en',mediaDevices:{async getUserMedia(){if(denied)throw Object.assign(new Error(),{name:'NotAllowedError'});return {getTracks:()=>[track]}}}},
  localStorage:{getItem:k=>memo.get(k),setItem:(k,v)=>memo.set(k,v),removeItem:k=>memo.delete(k)},Option:class{constructor(label,value){Object.assign(this,{label,value})}},setInterval:f=>(timer=f,1),clearInterval:()=>{timer=null}};
  const strip = s => s.replace(/^import .*;$/gm,'').replaceAll('export function','function');
+ context.setupRecording=()=>()=>{};
  vm.runInNewContext(strip(await source('./studio.mjs')) + '\n' + strip(await source('./app.mjs')),context);
  assert.equal(el('micLabel').textContent,'Start microphone');el('preset').value='Bass · Drop G';el('preset').onchange();assert.equal(el('target').options.length,6);
  assert.equal(memo.size,0);

@@ -136,7 +136,16 @@ Write-Output $signatureResult.Trim()
 
 $archive = [IO.Compression.ZipFile]::OpenRead($aab)
 try {
-    if (@($archive.Entries | Where-Object FullName -Like 'base/lib/*.so').Count -ne 0) {
+    # Keep every previously supported ABI installable. Only arm64 loads the DSP engine.
+    $libraries = @(
+        'base/lib/arm64-v8a/libintoniva.so'
+        'base/lib/arm64-v8a/libintoniva_jni.so'
+        'base/lib/armeabi-v7a/libintoniva_jni.so'
+        'base/lib/x86/libintoniva_jni.so'
+        'base/lib/x86_64/libintoniva_jni.so'
+    )
+    $packaged = @($archive.Entries | Where-Object FullName -Like 'base/lib/*.so' | ForEach-Object FullName)
+    if ($packaged.Count -ne $libraries.Count -or (Compare-Object $libraries $packaged -CaseSensitive)) {
         throw 'Optimized release must not contain unused native libraries'
     }
     foreach ($dex in @($archive.Entries | Where-Object FullName -Like 'base/dex/*.dex')) {

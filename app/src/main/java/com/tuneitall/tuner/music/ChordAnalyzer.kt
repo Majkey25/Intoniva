@@ -1,5 +1,6 @@
 package com.tuneitall.tuner.music
 
+import com.tuneitall.tuner.audio.BloodDsp
 import kotlin.math.sqrt
 
 data class ChordMatch(val chord: Chord, val confidence: Double)
@@ -299,8 +300,16 @@ private fun emissionScores(
 ): DoubleArray {
     val active = evidence[frameIndex]
     val frame = active.frame
-    val localScores = DoubleArray(chords.size) { chordIndex ->
-        stateConfidence(evidence, frameIndex, chords, mode, chordIndex + 1)
+    val localScores = DoubleArray(chords.size)
+    val native = BloodDsp.available && active.supportsChords &&
+        BloodDsp.scores(frame.chroma, frame.bassChroma, active.chromaPitchClasses,
+            if (mode == SongAnalysisMode.POWER) POWER_BANK else INSTRUCTIONAL_BANK, localScores)
+    for (index in chords.indices) {
+        if (!native) {
+            localScores[index] = stateConfidence(evidence, frameIndex, chords, mode, index + 1)
+        } else if (mode == SongAnalysisMode.CHORDS && !hasStableDefiningIntervals(evidence, frameIndex, chords[index])) {
+            localScores[index] = INVALID_EMISSION
+        }
     }
     if (mode == SongAnalysisMode.CHORDS && active.voicing != 0) {
         val observed = chords.indices.filter {
@@ -659,3 +668,15 @@ private val INSTRUCTIONAL_TEMPLATES = instructionalChordQualities.flatMap { qual
 private val INSTRUCTIONAL_TEMPLATES_BY_ROOT = List(PITCH_CLASS_COUNT) { root ->
     INSTRUCTIONAL_TEMPLATES.filter { it.root == root }
 }
+
+private fun templateBank(chords: List<ChordTemplate>): IntArray = IntArray(chords.size * 4).also { bank ->
+    chords.forEachIndexed { index, chord ->
+        bank[4 * index] = chord.root
+        bank[4 * index + 1] = chord.mask
+        bank[4 * index + 2] = pitchClassMask(chord.bonus::contains)
+        bank[4 * index + 3] = (chord.penalty * 1000).toInt()
+    }
+}
+
+private val POWER_BANK = templateBank(POWER_TEMPLATES)
+private val INSTRUCTIONAL_BANK = templateBank(INSTRUCTIONAL_TEMPLATES)

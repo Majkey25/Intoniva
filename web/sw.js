@@ -1,5 +1,6 @@
-const PREFIX='intoniva-web:'+self.registration.scope+':', CACHE=PREFIX+'v3.0';
-const paths=['./','./index.html','./style.css','./app.mjs','./studio.mjs','./dsp.mjs','./mark.svg','./icon-192.png','./icon-512.png','./manifest.webmanifest'];
+const PREFIX='intoniva-web:'+self.registration.scope+':', CACHE=PREFIX+'v4.0';
+const paths=['./','./index.html','./style.css','./app.mjs','./studio.mjs','./dsp.mjs','./mark.svg','./icon-192.png','./icon-512.png','./manifest.webmanifest',
+  './blood.mjs','./recording.mjs','./song.mjs','./song-worker.mjs','./intoniva.wasm','./blood-LICENSE.txt'];
 const urls=paths.map(p=>new URL(p,self.registration.scope).href);
 // A new worker must not freeze stale HTTP responses from an older app version.
 self.addEventListener('install', event => event.waitUntil((async () => {

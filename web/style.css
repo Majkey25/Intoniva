@@ -71,6 +71,15 @@ h1{margin:24px 0 8px}
 .tempoBtns{grid-template-columns:1fr 1fr 2.2fr 1fr 1fr;gap:5px}
 .tempoBtns button{padding:5px}
 #chordDraw{max-width:340px;margin:15px auto}
+.recording{border-bottom:1px solid var(--line);padding-bottom:10px}
+.fileActions{display:flex;gap:8px}
+.recording audio{width:100%}
+#timeline{max-height:230px;overflow:auto;overscroll-behavior:contain}
+#timeline button{width:100%;display:grid;grid-template-columns:1fr 1fr 1fr;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;font-variant-numeric:tabular-nums}
+#timeline button:focus-visible{outline-offset:-3px}
+#timeline button:hover{background:#e6e5d9}
+#timeline span:first-child{text-align:left;color:var(--green)}
+#timeline span:last-child{text-align:right;font-size:.85rem;font-weight:400}
 @media(min-width:620px){
   main{padding:28px;max-width:610px}
   .instrument{padding:24px 30px}

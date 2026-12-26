@@ -3,7 +3,27 @@ Independent installable tuner for guitar, bass (including five-string Drop G), u
 
 Serve this directory over HTTPS, or locally with `python3 -m http.server 8080 --directory web` from the repository root. Open `http://localhost:8080`. Internet is needed for first load; wait for “Available offline.” On iPhone open the HTTPS URL in Safari, Share → Add to Home Screen, then allow microphone access from the installed app. A non-HTTPS LAN address cannot request microphone access. The existing Pages site serves this app at [Open the tuner](https://majkey25.github.io/Intoniva/app/). The Android and store builds are independent.
 
-Tests: `node --test web/*.test.mjs`. They validate synthetic numeric inputs, the UI and service-worker flow with test doubles, and the complete offline asset list; they do not measure real microphone performance. Physical phone microphones can filter G0 (24.5 Hz); if it will not lock, use a supported external audio input or check the octave harmonic against G1 in Chromatic mode. Signed cents may exceed the ±50-cent visual meter when a string is locked. Includes extended-range presets, a custom tuning, reference tone playback, per-string progress, quick string locks, a visual metronome with optional clicks, tap tempo and 1–12 beats per bar, and fourteen common standard-guitar chord shapes. The web studio does not include song analysis, confirmation chimes, ear training, Android accessibility auto-scroll, or native background listening. No library, remote fonts, analytics or build step.
+Physical phone microphones can filter G0 (24.5 Hz). If it will not lock, use a supported external audio input or check the octave harmonic against G1 in Chromatic mode. Signed cents may exceed the ±50-cent visual meter when a string is locked. The app includes extended-range presets, a custom tuning, reference tone playback, per-string progress, quick string locks, a visual metronome with optional clicks, tap tempo and 1–12 beats per bar, and fourteen common standard-guitar chord shapes.
+
+## Analyze local audio
+
+Open **Chords** and select **Analyze a song**. Choose a mono or stereo file that your browser can decode, up to 10 minutes and 32 MB. Select a timestamp to move the player there. Select **Cancel** to stop the analysis or **Remove** to clear the file and results. The browser does not upload the file or save it in offline storage.
+
+The analyzer estimates major, minor and power chords and low notes at A4 = 440 Hz. Dense arrangements, overtones and short notes can give ambiguous results. It requires Web Audio, module workers and WebAssembly. The tuner can use JavaScript if WebAssembly is unavailable.
+
+## Build and test
+
+The app ships with `intoniva.wasm`. To rebuild it from the shared Android and web sources on Linux, put Blood 0.0.23 on `PATH` and install the pinned Android NDK. From the repository root, run
+
+```sh
+export BLOOD_CPU=generic
+export BLOOD_CC="$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+export BLOOD_WASM_LD="${BLOOD_CC%/*}/wasm-ld"
+(cd blood && blood check && blood lint && blood build intoniva --target wasm32-unknown --release --emit cdylib -o ../web/intoniva.wasm)
+node --test web/*.test.mjs
+```
+
+The tests run the compiled algorithms on synthetic audio and verify the offline asset list. They use test doubles for browser events, audio decoding, worker messaging and service-worker storage. Check microphone quality, file playback and seeking on a real device.
 
 ## Publish updates
 

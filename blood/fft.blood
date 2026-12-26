@@ -1,0 +1,112 @@
+namespace intoniva
+
+// The host caches the sine/cosine pairs in stage order, just like FftPlan.
+// Adjacent real and imaginary arrays are independent, including for packed stereo.
+priv fn reorder(mut re: [f64], mut im: [f64]) -> u64 {
+    let n = re.len()
+    let j: u64 = 0
+    for i in 1..n {
+        let bit = n >> 1
+        while (j & bit) != 0 {
+            j ^= bit
+            bit >>= 1
+        }
+        j |= bit
+        if i < j {
+            let a = re[i]
+            let b = im[i]
+            re[i] = re[j]
+            im[i] = im[j]
+            re[j] = a
+            im[j] = b
+        }
+    }
+    let first = n
+    while first > 2 { first >>= 2 }
+    if first == 2 {
+        for pair in 0..(n / 2) {
+            let i = pair * 2
+            let a = re[i+1]
+            let b = im[i+1]
+            re[i+1] = re[i] - a
+            im[i+1] = im[i] - b
+            re[i] += a
+            im[i] += b
+        }
+    }
+    first
+}
+
+priv fn radix_four(mut re: [f64], mut im: [f64], table: [f64], q: u64, base: u64, start: u64, end: u64) {
+    let k = start
+    while k < end {
+        let col = k % q
+        let limit = std.num.min(end, k + q - col)
+        let a = (k - col) * 4 + col
+        let pos = base + 6 * col
+        while k < limit {
+            let b = a + q
+            let c = b + q
+            let d = c + q
+            // Bit reversal puts the doubled phase in the second quarter.
+            let br = re[b] * table[pos+2] - im[b] * table[pos+3]
+            let bi = re[b] * table[pos+3] + im[b] * table[pos+2]
+            let cr = re[c] * table[pos] - im[c] * table[pos+1]
+            let ci = re[c] * table[pos+1] + im[c] * table[pos]
+            let dr = re[d] * table[pos+4] - im[d] * table[pos+5]
+            let di = re[d] * table[pos+5] + im[d] * table[pos+4]
+            let ar = re[a]
+            let ai = im[a]
+            re[a] = (ar + br) + (cr + dr)
+            im[a] = (ai + bi) + (ci + di)
+            re[b] = (ar - br) + (ci - di)
+            im[b] = (ai - bi) - (cr - dr)
+            re[c] = (ar + br) - (cr + dr)
+            im[c] = (ai + bi) - (ci + di)
+            re[d] = (ar - br) - (ci - di)
+            im[d] = (ai - bi) + (cr - dr)
+            a += 1
+            pos += 6
+            k += 1
+        }
+    }
+}
+
+priv fn valid_fft(n: u64, other: u64) -> bool {
+    n >= 2 && n <= 65536 && n == other && (n & (n-1)) == 0
+}
+
+priv fn transform(mut re: [f64], mut im: [f64], table: [f64]) -> i32 {
+    if !valid_fft(re.len(), im.len()) { return 0 }
+    let q = reorder(mut re, mut im)
+    if table.len() != 2 * (re.len() - q) { return 0 }
+    let base: u64 = 0
+    while q < re.len() {
+        radix_four(mut re, mut im, table, q, base, 0, re.len() / 4)
+        base += q * 6
+        q *= 4
+    }
+    1
+}
+
+@export("intoniva_fft")
+pub fn fft(mut re: [f64], mut im: [f64], table: [f64]) -> i32 {
+    transform(mut re, mut im, table)
+}
+
+// Song imports check cancellation between groups of at most 256 butterflies.
+@export("intoniva_prepare")
+pub fn prepare(mut re: [f64], mut im: [f64]) -> i32 {
+    if !valid_fft(re.len(), im.len()) { return 0 }
+    reorder(mut re, mut im).to_i32()
+}
+
+@export("intoniva_stage")
+pub fn stage(mut re: [f64], mut im: [f64], table: [f64], quarter: u32, at: u32, offset: u32, stop: u32) -> i32 {
+    let q = quarter.to_u64()
+    let base = at.to_u64()
+    if !valid_fft(re.len(), im.len()) || q == 0 || q * 4 > re.len() || (q & (q - 1)) != 0 ||
+        stop.to_u64() > re.len() / 4 || offset >= stop || base + 6 * q > table.len() { return 0 }
+    radix_four(mut re, mut im, table, q, base, offset.to_u64(), stop.to_u64())
+    1
+}

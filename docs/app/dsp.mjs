@@ -18,6 +18,10 @@ export function pitch(frame, rate, work = {}) {
     sq += value * value;
   }
   if (sq / a.length - (sum / a.length) ** 2 < 0.000006) return null;
+  if (work.tuner) {
+    try { return work.tuner(a, fs, lo, hi); }
+    catch { work.tuner = null; }
+  }
   // Use normalized differences to find the first trough. Interpolate the raw
   // differences to avoid bias from the lag-dependent normalization at high notes.
   let total = 0, left = 0, middle = 0, previous = 1;
