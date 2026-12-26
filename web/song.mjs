@@ -4,7 +4,9 @@ import {note} from './dsp.mjs';
 export const RATE = 12000;
 export const MAX_SECONDS = 600;
 const SIZE = 4096, STEP = SIZE / 4;
-const overtones = Array.from({length: 7}, (_, i) => Math.round(12 * Math.log2(i + 2)));
+// At the 8% peak threshold an ideal 1/h series can reach harmonic 12.
+// Include a few more to allow for a fundamental between FFT bins.
+const partials = Array.from({length: 17}, (_, h) => h && Math.round(12 * Math.log2(h)));
 const classes = Array.from({length: 12}, (_, i) => note(i + 60).slice(0, -1));
 const chords = [];
 for (const [suffix, intervals] of [['', [0,4,7]], ['m', [0,3,7]], ['5', [0,7]]]) {
@@ -44,6 +46,7 @@ function analyzer(dsp) {
   chords.forEach(({root, mask}, i) => bank.set([root, mask, 0, 0], i * 4));
   const hann = f64.from({length:SIZE}, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / (SIZE - 1)));
   const bins = new f64(Math.ceil(4400 * SIZE / RATE) + 2);
+  const peaks = new f64(88);
 
   return (left, right, center) => {
     for (let i = 0; i < SIZE; i++) {
@@ -64,20 +67,37 @@ function analyzer(dsp) {
     }
     if (peak < .01 || peak ** 2 * 32 < power) return null;
     notes.fill(0);
+    peaks.fill(0);
     for (let i = 2; i < bins.length - 1; i++) {
       const a = bins[i-1], b = bins[i], c = bins[i+1];
       if (b < peak * .08 || b <= a || b < c) continue;
       const hz = (i + .5 * (a-c) / (a - 2*b + c)) * RATE / SIZE;
       const key = Math.round(69 + 12 * Math.log2(hz / 440)) - 21;
-      if (key >= 0 && key < notes.length) notes[key] += Math.log1p(b) / Math.sqrt(hz);
+      if (key < 0 || key >= notes.length) continue;
+      peaks[key] = Math.max(peaks[key], b);
+      notes[key] += Math.log1p(b) / Math.sqrt(hz);
     }
     normalize(notes);
     let heard = 0, independent = 0, low = -1;
     for (let i = 0; i < 88; i++) {
       if (notes[i] < .12) continue;
       if (low < 0 && i + 21 <= 60) low = i + 21;
-      heard |= 1 << ((i + 21) % 12);
-      if (!overtones.some(distance => notes[i - distance] >= .12)) independent |= 1 << ((i + 21) % 12);
+      // Compare linear peaks before log compression. A third harmonic can
+      // look like a fifth, and a fifth harmonic like a major third. Keep a
+      // separately played high note if it rises above the harmonic envelope.
+      let expected = 0, previous = 0;
+      for (let h = 2; h < partials.length && partials[h] <= i; h++) {
+        const root = i - partials[h];
+        if (!peaks[root]) continue;
+        expected = Math.max(expected, peaks[root] / h);
+        previous = Math.max(previous, peaks[root + partials[h - 1]]);
+      }
+      if (peaks[i] <= 1.5 * expected) continue;
+      const bit = 1 << ((i + 21) % 12);
+      heard |= bit;
+      // A loud but continuous series of overtones is still a single note.
+      // Require two independent pitches before counting a spread voicing.
+      if (peaks[i] > 1.5 * previous) independent |= bit;
     }
     if (!heard) return null;
     if (!(independent & (independent - 1))) return low >= 0 ? {chord:null, bass:note(low)} : null;

@@ -64,11 +64,56 @@ test('cache files exist, are limited to this app, and serve offline',async()=>{
  const c={async addAll(files){
    assert.ok(files.every(request=>request.cache==='reload'));
    const urls=files.map(request=>request.url);
-   requests=urls;for(const url of urls)data.set(url,'cached '+url)},async match(k){return data.get(k)}};
+   requests=urls;for(const url of urls)data.set(url,'cached '+url)},
+   async add(request){assert.equal(request.cache,'reload');requests.push(request.url);data.set(request.url,'cached '+request.url)},
+   async match(k){return data.get(k)}};
  const other='other-app:example',old='intoniva-web:'+scope+':v0',caches={open:async()=>c,keys:async()=>[other,old],delete:async k=>{deleted.push(k);return true}};
  vm.runInNewContext(await source('./sw.js'),{self:{registration:{scope},location:new URL(scope),skipWaiting:async()=>{},clients:{claim:async()=>{}},addEventListener:(k,f)=>{handlers[k]=f}},caches,URL,Request,fetch:()=>{throw Error('offline')}});
  let work;handlers.install({waitUntil:p=>{work=p}});await work;
+ assert.ok(data.has(scope+'intoniva.wasm'));
  for(const url of requests){const path=url.slice(scope.length)||'index.html';await fs.access(new URL(path,import.meta.url));assert.ok(url.startsWith(scope));}
  handlers.activate({waitUntil:p=>{work=p}});await work;assert.deepEqual(deleted,[old]);let response;handlers.fetch({request:{method:'GET',url:scope+'index.html'},respondWith:p=>{response=p}});assert.equal(await response,'cached '+scope+'index.html');
  for(const url of ['https://unrelated.test/',scope+'not-cached','https://example.test/other-app/'])handlers.fetch({request:{method:'GET',url},respondWith:()=>assert.fail('unrelated request intercepted')});
+});
+
+test('a blocked Wasm download leaves the offline tuner installed and can recover later', async () => {
+  const scope = 'https://example.test/app/', wasm = scope + 'intoniva.wasm';
+  const handlers = {}, data = new Map();
+  let blocked = true, installed = false;
+  const cache = {
+    async addAll(files) {
+      if (files.some(request => request.url === wasm)) throw Error('cannot precache Wasm');
+      for (const {url} of files) data.set(url, new Response(url));
+    },
+    async add(request) { assert.equal(request.url, wasm); throw Error('blocked'); },
+    async match(url) { return data.get(url)?.clone(); },
+    async put(url, response) { data.set(url, response); },
+  };
+  vm.runInNewContext(await source('./sw.js'), {
+    self:{registration:{scope}, location:new URL(scope), skipWaiting:async () => { installed = true; },
+      addEventListener:(key,handler) => { handlers[key] = handler; }},
+    caches:{open:async () => cache}, URL, Request,
+    fetch:async request => {
+      if (blocked) throw Error('offline');
+      assert.equal(request.url, wasm);
+      return new Response('module');
+    },
+  });
+  let work;
+  handlers.install({waitUntil:p => { work = p; }});
+  await work;
+  assert.ok(installed);
+  const load = url => {
+    let response;
+    handlers.fetch({request:new Request(url), respondWith:p => { response = p; }});
+    return response;
+  };
+  for (const name of ['index.html','app.mjs','blood.mjs','dsp.mjs']) {
+    assert.equal(await (await load(scope + name)).text(),scope + name);
+  }
+  await assert.rejects(load(wasm), /offline/);
+  blocked = false;
+  assert.equal(await (await load(wasm)).text(),'module');
+  blocked = true;
+  assert.equal(await (await load(wasm)).text(),'module');
 });

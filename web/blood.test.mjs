@@ -101,6 +101,27 @@ test('local analysis keeps opposite phase stereo, bass-only and chord changes di
   assert.throws(() => analyze(dsp, tone(), new Float32Array(1)), RangeError);
 });
 
+test('power chords with upper harmonics keep their fifth without inventing a third', async () => {
+  const dsp = await engine(bytes);
+  for (const [keys, chord, bass] of [
+    [[40,47,52], 'E5', 'E2'], [[45,52,57], 'A5', 'A2'],
+    [[40,47,52,56,59,64], 'E', 'E2'], [[40,47,52,55,59,64], 'Em', 'E2'],
+    [[36,48,52,55], 'C', 'C2'], [[45,57,60,64], 'Am', 'A2'],
+    [[45,64], 'A5', 'A2'], [[23], null, 'B0'],
+  ]) {
+    const audio = new Float32Array(RATE);
+    for (let h = 1; h <= 8; h++) {
+      for (const key of keys) {
+        const step = 2 * Math.PI * 440 * 2 ** ((key - 69) / 12) * h / RATE;
+        for (let i = 0; i < audio.length; i++) audio[i] += .1 / h * Math.sin(step * i);
+      }
+      if (![1,3,5,8].includes(h)) continue;
+      const actual = analyze(dsp, audio).map(({chord,bass}) => [chord,bass]);
+      assert.deepEqual(actual, [[chord,bass]], 'keys ' + keys + ', harmonics ' + h);
+    }
+  }
+});
+
 test('the file worker fetches only the local module and reports decoding or load failures', async t => {
   const messages = [], requests = [];
   globalThis.self = {postMessage: value => messages.push(value)};
