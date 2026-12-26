@@ -370,7 +370,7 @@ records rejected alternatives and the remaining accuracy limits.
 - English and Czech store artwork uses 16 device captures of the production UI.
   The [December Huawei captures](docs/store/source-captures/2026-12-12/) cover Chords, song analysis,
   and Trainer. The [Auto-scroll captures](docs/store/source-captures/2026-12-15/) come from a Huawei YAL-L21 running Android 10.
-  The other screens come from the [October branding update](docs/store/2026-10-03-branding.md).
+  The [0.5.0 Huawei captures](docs/store/source-captures/2026-12-26/) show the tuner, chromatic mode, tuning library and metronome.
   Regenerate the 1080×1920 framed artwork with `java -Dfile.encoding=UTF-8 tools/RenderStoreScreenshots.java`.
 - English/Czech listings: `docs/store/`
 - Privacy policies: `docs/privacy/`
