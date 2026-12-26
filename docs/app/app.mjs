@@ -26,7 +26,7 @@ if (cz) {
     chordHint:'Standardní kytara · od hlubokého E po vysoké E', shapeLabel:'Hmat',
     chordKey:'× tlumit · ○ prázdná · ● přitlačit',
   })) $(id).textContent = label;
-  for (const id of ['terms', 'cookies']) $(id).href += '#cestina';
+  for (const id of ['terms', 'cookies', 'legal', 'support']) $(id).href += '#cestina';
 }
 
 const settingsKey = 'intoniva.web.settings.v1', customKey = 'intoniva.custom.v1';
@@ -262,6 +262,7 @@ async function start(mode) {
     await ready;
     if (session !== s) return;
     if (track.readyState === 'ended' || document.hidden) { stop(); return; }
+    if (s.ctx.state !== 'running') { stop(unavailable); return; }
     clearTimeout(s.timeout);
     s.source = s.ctx.createMediaStreamSource(stream);
     s.analyser = s.ctx.createAnalyser();

@@ -17,7 +17,8 @@ test('settings, pitch, hiding, permission denial and a late grant after switchin
  el('chordPanel').hidden=el('tempoPanel').hidden=true;
  const events={},memo=new Map();let timer,stops=0,closes=0,denied=false;
  const track={stop(){stops++},addEventListener(){}};
- class AC{constructor(){this.sampleRate=48000;this.state='running'}async resume(){}async close(){closes++;this.state='closed'}createMediaStreamSource(){return {connect(){},disconnect(){}}}createAnalyser(){return {disconnect(){},getFloatTimeDomainData(a){for(let i=0;i<a.length;i++)a[i]=.4*Math.sin(2*Math.PI*24.5*i/48000)}}}}
+ let audio;
+ class AC{constructor(){audio=this;this.sampleRate=48000;this.state='running'}async resume(){}async close(){closes++;this.state='closed'}createMediaStreamSource(){return {connect(){},disconnect(){}}}createAnalyser(){return {disconnect(){},getFloatTimeDomainData(a){for(let i=0;i<a.length;i++)a[i]=.4*Math.sin(2*Math.PI*24.5*i/48000)}}}}
  const document={hidden:false,createElement:element,createElementNS:element,getElementById:el,addEventListener(k,v){events[k]=v}};
  const context={pitch,readout,note,presets,document,setTimeout,clearTimeout,performance,window:{AudioContext:AC,addEventListener(k,v){events[k]=v}},navigator:{language:'en',mediaDevices:{async getUserMedia(){if(denied)throw Object.assign(new Error(),{name:'NotAllowedError'});return {getTracks:()=>[track]}}}},
  localStorage:{getItem:k=>memo.get(k),setItem:(k,v)=>memo.set(k,v),removeItem:k=>memo.delete(k)},Option:class{constructor(label,value){Object.assign(this,{label,value})}},setInterval:f=>(timer=f,1),clearInterval:()=>{timer=null}};
@@ -45,12 +46,26 @@ test('settings, pitch, hiding, permission denial and a late grant after switchin
  assert.equal(closes,3);
  assert.equal(timer,null);
  assert.equal(el('mic')['aria-pressed'],'false');
+
+ el('tunerTab').onclick();
+ const interrupted=el('mic').onclick();
+ await Promise.resolve();
+ audio.state='suspended';
+ permit({getTracks:()=>[track]});
+ await interrupted;
+ assert.equal(stops,3);
+ assert.equal(closes,4);
+ assert.equal(timer,null);
+ assert.match(el('status').textContent,/unavailable/);
 });
 test('cache files exist, are limited to this app, and serve offline',async()=>{
  const scope='https://example.test/Intoniva/web/',handlers={},data=new Map(),deleted=[];let requests=[];
- const c={async addAll(urls){requests=urls;for(const url of urls)data.set(url,'cached '+url)},async match(k){return data.get(k)}};
+ const c={async addAll(files){
+   assert.ok(files.every(request=>request.cache==='reload'));
+   const urls=files.map(request=>request.url);
+   requests=urls;for(const url of urls)data.set(url,'cached '+url)},async match(k){return data.get(k)}};
  const other='other-app:example',old='intoniva-web:'+scope+':v0',caches={open:async()=>c,keys:async()=>[other,old],delete:async k=>{deleted.push(k);return true}};
- vm.runInNewContext(await source('./sw.js'),{self:{registration:{scope},location:new URL(scope),skipWaiting:async()=>{},clients:{claim:async()=>{}},addEventListener:(k,f)=>{handlers[k]=f}},caches,URL,fetch:()=>{throw Error('offline')}});
+ vm.runInNewContext(await source('./sw.js'),{self:{registration:{scope},location:new URL(scope),skipWaiting:async()=>{},clients:{claim:async()=>{}},addEventListener:(k,f)=>{handlers[k]=f}},caches,URL,Request,fetch:()=>{throw Error('offline')}});
  let work;handlers.install({waitUntil:p=>{work=p}});await work;
  for(const url of requests){const path=url.slice(scope.length)||'index.html';await fs.access(new URL(path,import.meta.url));assert.ok(url.startsWith(scope));}
  handlers.activate({waitUntil:p=>{work=p}});await work;assert.deepEqual(deleted,[old]);let response;handlers.fetch({request:{method:'GET',url:scope+'index.html'},respondWith:p=>{response=p}});assert.equal(await response,'cached '+scope+'index.html');
