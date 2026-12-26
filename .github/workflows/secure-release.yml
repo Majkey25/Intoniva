@@ -66,6 +66,7 @@ jobs:
         with:
           cache-provider: basic
       - name: Install Blood and the Android NDK
+        if: fromJSON(steps.source.outputs.version_code) >= 64
         run: bash tools/setup-blood.sh
       - name: Build without signing secrets or write authority
         run: |
