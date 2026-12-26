@@ -82,7 +82,8 @@ class KeyboardInsetsTest {
         compose.onNodeWithText(text(R.string.save_and_tune)).performScrollTo().assertIsDisplayed()
         requireKeyboard()
         compose.onNodeWithTag("back_button").assertIsDisplayed().performClick()
-        compose.onNodeWithText(text(R.string.tuning_library)).assertIsDisplayed()
+        // The list restores its scroll offset, which may put its heading above the viewport.
+        compose.onNodeWithTag("tuning_library").assertIsDisplayed()
     }
 
     @Test
