@@ -2,7 +2,7 @@
 
 ## 0.7.0, 2026-12-26
 
-* The Android tuner and song analyzer use Blood for pitch detection, FFTs, harmonic analysis and chord scoring on 64-bit ARM devices with Android 9 or later. Other devices keep the Kotlin algorithms.
+* The Android tuner and song analyzer use Blood for pitch detection, FFTs and harmonic analysis on 64-bit ARM devices with Android 9 or later. Other devices keep the Kotlin algorithms.
 * The web tuner uses the same pitch analysis library through WebAssembly. It can still tune with JavaScript when the module is unavailable.
 * Select **Chords** on the web to estimate chords and bass notes in a local recording. Select a timestamp to hear the passage. Audio stays on the device.
 

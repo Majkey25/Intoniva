@@ -38,12 +38,4 @@ internal object BloodDsp {
         chroma: FloatArray,
         bass: FloatArray,
     ): Boolean
-
-    external fun scores(
-        chroma: FloatArray,
-        bass: FloatArray,
-        heard: Int,
-        templates: IntArray,
-        output: DoubleArray,
-    ): Boolean
 }

@@ -249,8 +249,8 @@ Start with [YinPitchDetector](app/src/main/java/com/tuneitall/tuner/audio/YinPit
 
 ### Audio and music components
 
-The Kotlin app uses [Blood](blood/) for pitch detection, FFTs, harmonic
-features and chord scoring on 64-bit ARM devices with Android 9 or later.
+The Kotlin app uses [Blood](blood/) for pitch detection, FFTs and harmonic
+features on 64-bit ARM devices with Android 9 or later.
 On older systems, other architectures or a library load failure, the app
 uses the Kotlin algorithms. The same Blood sources compile to WebAssembly.
 

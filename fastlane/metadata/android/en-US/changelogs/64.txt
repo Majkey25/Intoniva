@@ -1,1 +1,1 @@
-The tuner and song analyzer now use native calculations for pitch, harmonics and chords on 64-bit ARM devices with Android 9 or later. You can still tune and analyze songs offline on older phones.
+The tuner and song analyzer now use native calculations for pitch and harmonics on 64-bit ARM devices with Android 9 or later. You can still tune and analyze songs offline on older phones.

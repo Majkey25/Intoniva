@@ -13,7 +13,6 @@ import kotlin.math.sin
 import kotlin.random.Random
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -89,7 +88,7 @@ class BloodDspTest {
     }
 
     @Test
-    fun fundamentalContributesToBassAndTemplateScoringRejectsSingleNotes() {
+    fun fundamentalContributesToBass() {
         if (!supported()) return
         val notes = FloatArray(88).also { it[0] = 1f }
         val chroma = FloatArray(12)
@@ -99,15 +98,6 @@ class BloodDspTest {
         assertArrayEquals(notes, harmonics, 0f)
         assertEquals(1f, bass[9], 0f)
         assertArrayEquals(chroma, bass, 0f)
-        val aMinor = intArrayOf(9, 0x211, 0, 0)
-        val score = doubleArrayOf(-1.0)
-        assertTrue(BloodDsp.scores(chroma, bass, 0x200, aMinor, score))
-        assertEquals(0.0, score[0], 0.0)
-        chroma[0] = 1f
-        chroma[4] = 1f
-        assertTrue(BloodDsp.scores(chroma, bass, 0x211, aMinor, score))
-        assertEquals(0.85, score[0], 1e-12)
-        assertFalse(BloodDsp.scores(chroma, bass, 0x211, intArrayOf(), score))
     }
 
     @Test

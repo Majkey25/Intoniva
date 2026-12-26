@@ -99,23 +99,3 @@ DSP(harmony)(JNIEnv *env, jobject self, jfloatArray notes, jfloat weight, jfloat
     (*env)->SetFloatArrayRegion(env, bass, 0, 12, low);
     return !FAILED();
 }
-
-DSP(scores)(JNIEnv *env, jobject self, jfloatArray chroma, jfloatArray bass, jint heard,
-            jintArray templates, jdoubleArray scores) {
-    (void)self;
-    const jsize count = LENGTH(scores);
-    if (count > 256 || LENGTH(templates) != count * 4 || LENGTH(chroma) != 12 || LENGTH(bass) != 12)
-        return JNI_FALSE;
-    float chord[12], low[12];
-    jint bank[256 * 4];
-    double out[256];
-    (*env)->GetFloatArrayRegion(env, chroma, 0, 12, chord);
-    if (FAILED()) return JNI_FALSE;
-    (*env)->GetFloatArrayRegion(env, bass, 0, 12, low);
-    if (FAILED()) return JNI_FALSE;
-    (*env)->GetIntArrayRegion(env, templates, 0, count * 4, bank);
-    if (FAILED() || !intoniva_scores(chord, 12, low, 12, heard, (const uint32_t *)bank, count * 4, out, count) ||
-        blood_last_trap_code()) return JNI_FALSE;
-    (*env)->SetDoubleArrayRegion(env, scores, 0, count, out);
-    return !FAILED();
-}
