@@ -68,6 +68,7 @@ fun CentsRail(
     inTune: Boolean,
     idleText: String,
     modifier: Modifier = Modifier,
+    tolerance: Int = 3,
 ) {
     val resources = LocalResources.current
     val displayText = cents?.let { stringResource(R.string.cents_value, it) } ?: idleText
@@ -98,7 +99,7 @@ fun CentsRail(
                     .padding(horizontal = rulerPadding)
                     .testTag("cents_rail_canvas"),
             ) {
-                RailTicks(railColor)
+                RailTicks(railColor, inTuneColor(), tolerance)
                 if (cents != null) RailNeedle(normalizedCentsPosition(cents), markerColor)
             }
             BoxWithConstraints(
@@ -178,11 +179,18 @@ private fun rememberSpokenCents(current: SpokenCents): SpokenCents {
 }
 
 @Composable
-private fun RailTicks(color: Color) {
+private fun RailTicks(color: Color, accent: Color, tolerance: Int) {
     Canvas(Modifier.fillMaxSize()) {
         val centerY = size.height * RAIL_CENTER_RATIO
+        val radius = size.width * tolerance / 100f
+        drawRoundRect(
+            color = accent.copy(alpha = 0.16f),
+            topLeft = Offset(size.width / 2f - radius, centerY - 18.dp.toPx()),
+            size = androidx.compose.ui.geometry.Size(radius * 2f, 36.dp.toPx()),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()),
+        )
         drawLine(
-            color = color,
+            color = color.copy(alpha = 0.4f),
             start = Offset(0f, centerY),
             end = Offset(size.width, centerY),
             strokeWidth = 2.dp.toPx(),
@@ -193,11 +201,11 @@ private fun RailTicks(color: Color) {
             val height = when {
                 tick == 0 -> 28.dp.toPx()
                 tick % 10 == 0 -> 20.dp.toPx()
-                tick % 5 == 0 -> 14.dp.toPx()
-                else -> 8.dp.toPx()
+                tick % 5 == 0 -> 13.dp.toPx()
+                else -> 6.dp.toPx()
             }
             drawLine(
-                color = color,
+                color = if (tick % 10 == 0) color else color.copy(alpha = 0.55f),
                 start = Offset(x, centerY - height / 2f),
                 end = Offset(x, centerY + height / 2f),
                 strokeWidth = if (tick % 10 == 0) 2.dp.toPx() else 1.dp.toPx(),
@@ -232,7 +240,7 @@ private fun RailNeedle(position: Float, color: Color) {
             start = Offset(size.width / 2f, centerY - 14.dp.toPx()),
             end = Offset(size.width / 2f, centerY + 14.dp.toPx()),
             strokeWidth = 4.dp.toPx(),
-            cap = StrokeCap.Square,
+            cap = StrokeCap.Round,
         )
     }
 }

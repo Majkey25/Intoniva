@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0, 2026-12-26
+
+* See the measured frequency and which way to tune. The shaded band follows your selected tolerance. A check appears when the note stays in tune.
+* Track confirmed strings until you reset the count or change the tuning, reference pitch or audio settings. Select unison strings manually to check each one separately.
+* Find a tuning by name or by its notes, such as EADGBE or D A D G A D. Search accepts both sharps and flats and keeps favorites first.
+* Halve or double the metronome tempo. Adjustments now use the number you just typed, even before you close the keyboard.
+* Reduce repeated calculations in automatic tuning and avoid sorting the library on every search.
+
 ## 0.4.0, 2026-12-23
 
 * Watch the tuner needle glide between readings instead of jumping. It moves at your screen's refresh rate and stops drawing when the pitch settles.

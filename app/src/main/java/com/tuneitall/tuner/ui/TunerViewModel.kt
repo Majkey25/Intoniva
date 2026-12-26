@@ -80,11 +80,35 @@ data class TunerUiState(
         activeSource = null,
     ),
     val tuningConfirmed: Boolean = false,
+    val checkedStrings: Set<Int> = emptySet(),
 ) {
     val sensitivity: DetectionSensitivity
         get() = audioSettings.sensitivity
 
-    fun withoutReading(): TunerUiState = copy(reading = null, tuningConfirmed = false)
+    fun withoutReading(): TunerUiState = copy(reading = null, tuningConfirmed = false, checkedStrings = emptySet())
+
+    val activeStringIndex: Int?
+        get() = stringIndex(reading)
+
+    private fun stringIndex(sample: TunerReading?): Int? = when (mode) {
+        TunerMode.MANUAL -> selectedString
+        TunerMode.CHROMATIC -> null
+        TunerMode.AUTO -> sample?.target?.let { target ->
+            // Two strings in unison need an explicit selection.
+            val notes = tuning.notesLowToHigh
+            notes.indexOf(target).takeIf { it >= 0 && it == notes.lastIndexOf(target) }
+        }
+    }
+
+    fun checksAfter(sample: TunerReading?, confirmed: Boolean, previous: Set<Int> = checkedStrings): Set<Int> {
+        if (sample == null) return previous
+        val index = stringIndex(sample) ?: return previous
+        return when {
+            confirmed && sample.inTune && index !in previous -> previous + index
+            !confirmed && !sample.inTune && index in previous -> previous - index
+            else -> previous
+        }
+    }
 }
 
 internal fun sameDetectionContext(captured: TunerUiState, current: TunerUiState): Boolean =
@@ -106,6 +130,7 @@ private data class DetectionResult(
     val captured: DetectionCallbackToken,
     val reading: TunerReading?,
     val confirmed: Boolean,
+    val checkedStrings: Set<Int>,
     val revision: Long,
 )
 
@@ -150,6 +175,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
     private var detectionContextRevision = 0L
     private var detectionResultRevision = 0L
     private var pendingConfirmation = false
+    private var stringChecks: Set<Int> = emptySet()
     @Volatile
     private var referenceGeneration = 0L
     @Volatile
@@ -338,6 +364,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
         updateDetectionContext {
             it.copy(
                 tuning = tuning,
+                checkedStrings = if (tuning == it.tuning) it.checkedStrings else emptySet(),
                 selectedString = 0,
                 headstockLayout = layout,
                 reading = null,
@@ -363,8 +390,17 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
         stopReferenceTone()
         preferences.referencePitch = referencePitch
         updateDetectionContext {
-            it.copy(referencePitch = referencePitch, reading = null, tuningConfirmed = false)
+            it.copy(
+                referencePitch = referencePitch,
+                reading = null,
+                tuningConfirmed = false,
+                checkedStrings = if (referencePitch == it.referencePitch) it.checkedStrings else emptySet(),
+            )
         }
+    }
+
+    fun resetStringChecks() {
+        updateDetectionContext { it.withoutReading() }
     }
 
     fun setSensitivity(sensitivity: DetectionSensitivity) {
@@ -384,6 +420,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
             updateDetectionContextLocked {
                 it.copy(
                     audioSettings = settings,
+                    checkedStrings = emptySet(),
                     listening = if (sourceChanged) false else it.listening,
                     audioInputCapabilities = if (sourceChanged) {
                         it.audioInputCapabilities.copy(activeSource = null)
@@ -593,8 +630,12 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
             settings.confirmationMillis,
         )
         pendingConfirmation = confirmationTracker.isConfirmed && (pendingConfirmation || playConfirmation)
+        // The channel may skip a short-lived confirmation. Accumulate real samples before conflation.
+        stringChecks = captured.state.checksAfter(rawReading, confirmationTracker.isConfirmed, stringChecks)
         detectionResultRevision++
-        detectionResults.trySend(DetectionResult(captured, displayReading, confirmationTracker.isConfirmed, detectionResultRevision))
+        detectionResults.trySend(
+            DetectionResult(captured, displayReading, confirmationTracker.isConfirmed, stringChecks, detectionResultRevision),
+        )
     }
 
     private fun applyDetectionResult(result: DetectionResult) {
@@ -610,7 +651,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
                 detectionContextRevision,
             ) {
                 mutableUiState.update {
-                    it.copy(reading = result.reading, tuningConfirmed = result.confirmed)
+                    it.copy(reading = result.reading, tuningConfirmed = result.confirmed, checkedStrings = result.checkedStrings)
                 }
                 if (pendingConfirmation && result.confirmed) {
                     pendingConfirmation = false
@@ -709,7 +750,10 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun updateDetectionContextLocked(transform: (TunerUiState) -> TunerUiState) {
-        mutableUiState.update(transform)
+        // A mode change can overtake a confirmed sample still waiting for the UI.
+        mutableUiState.update { current ->
+            transform(current.copy(checkedStrings = stringChecks))
+        }
         detectionContextRevision++
         resetDetectionStateLocked()
     }
@@ -720,6 +764,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
         engine.reset()
         readingRetainer.reset()
         confirmationTracker.reset()
+        stringChecks = mutableUiState.value.checkedStrings
         pendingConfirmation = false
         // The speaker/room tail outlives a mode, tuning, or settings change.
     }

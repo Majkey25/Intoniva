@@ -10,11 +10,13 @@ object MusicMath {
     fun frequency(note: MidiNote, referencePitch: ReferencePitch): Double =
         referencePitch.hertz * 2.0.pow((note.value - A4_MIDI) / SEMITONES_PER_OCTAVE)
 
-    fun nearestMidi(hertz: Double, referencePitch: ReferencePitch): MidiNote {
+    internal fun fractionalMidi(hertz: Double, referencePitch: ReferencePitch): Double {
         requirePositiveFinite(hertz, "Frequency")
-        val note = A4_MIDI + SEMITONES_PER_OCTAVE * (log2(hertz) - log2(referencePitch.hertz))
-        return MidiNote(note.roundToInt().coerceIn(MidiNote.MIN_VALUE, MidiNote.MAX_VALUE))
+        return A4_MIDI + SEMITONES_PER_OCTAVE * (log2(hertz) - log2(referencePitch.hertz))
     }
+
+    fun nearestMidi(hertz: Double, referencePitch: ReferencePitch): MidiNote =
+        MidiNote(fractionalMidi(hertz, referencePitch).roundToInt().coerceIn(MidiNote.MIN_VALUE, MidiNote.MAX_VALUE))
 
     fun cents(hertz: Double, targetHertz: Double): Double {
         requirePositiveFinite(hertz, "Frequency")

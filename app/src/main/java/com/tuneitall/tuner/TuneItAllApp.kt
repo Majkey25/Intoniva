@@ -84,6 +84,7 @@ private fun LiveTunerScreen(
         state = current,
         onModeSelected = viewModel::selectMode,
         onStringSelected = viewModel::selectStringAndPlayReference,
+        onResetChecks = viewModel::resetStringChecks,
         onToggleFavorite = { viewModel.toggleFavorite(tuningId) },
         onOpenLibrary = onOpenLibrary,
         onOpenSettings = onOpenSettings,

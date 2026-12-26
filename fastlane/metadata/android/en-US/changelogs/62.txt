@@ -1,0 +1,4 @@
+The tuner shows the frequency and which way to tune. A check marks each string once the note holds steady in tune.
+Search by name or notes, such as EADGBE or D A D G A D.
+Halve or double the tempo with one tap. The plus and minus buttons now use the tempo you just typed.
+Manual tuning selects the right string even when two strings share a note.

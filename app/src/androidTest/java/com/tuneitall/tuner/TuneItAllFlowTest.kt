@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalActivity
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -991,8 +993,8 @@ class TuneItAllFlowTest {
             textColor("detected_note_accidental"),
             textColor("detected_note_octave"),
             textColor("signed_cents"),
-            textColor("tuner_status_tuning"),
-            textColor("tuner_status_mode"),
+            textColor("tuner_frequency"),
+            textColor("tuner_direction"),
             textColor("tuner_status_reference"),
         ).toMutableList()
         var instructionColor = Color.Unspecified
@@ -1105,7 +1107,7 @@ class TuneItAllFlowTest {
             }
         }
 
-        composeRule.onNodeWithText("☆").performClick()
+        composeRule.onNodeWithTag("favorite_${tuning.id}").performClick()
         assertEquals(tuning.id, favoriteId)
         composeRule.onNodeWithText("Standard E").performClick()
         assertEquals(tuning, selected)
@@ -1138,6 +1140,25 @@ class TuneItAllFlowTest {
         assertTrue(favoriteTop < otherTop)
         composeRule.onNodeWithTag("tuning_filter_bass").performClick()
         composeRule.onNodeWithTag("tuning_item_bass-5-standard").assertIsDisplayed()
+    }
+
+    @Test
+    fun tuningSearchAcceptsNotesAndRecoversFromEmptyResults() {
+        composeRule.setContent {
+            TuneItAllTheme {
+                TuningLibraryScreen(
+                    presets = listOf(standardTuning(), requireNotNull(TuningCatalog.byId("guitar-6-drop-d"))),
+                    favoriteIds = emptySet(), notation = NoteNotation.FLATS,
+                    onSelect = {}, onToggleFavorite = {}, onCreateCustom = {}, onBack = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("tuning_search").performTextReplacement("D A D G B E")
+        composeRule.onNodeWithTag("tuning_item_guitar-6-drop-d").assertExists()
+        composeRule.onNodeWithTag("tuning_item_guitar-6-standard").assertDoesNotExist()
+        composeRule.onNodeWithTag("tuning_search").performTextReplacement("unknown")
+        composeRule.onNodeWithTag("reset_tuning_filters").performScrollTo().performClick()
+        composeRule.onNodeWithTag("tuning_item_guitar-6-standard").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -1483,6 +1504,14 @@ class TuneItAllFlowTest {
         val viewModel = TunerViewModel(ApplicationProvider.getApplicationContext())
         lateinit var backDispatcher: OnBackPressedDispatcher
         composeRule.setContent {
+            // Match MainActivity. The test host can otherwise pan the whole window above the keyboard.
+            val window = requireNotNull(LocalActivity.current).window
+            DisposableEffect(window) {
+                val previous = window.attributes.softInputMode
+                @Suppress("DEPRECATION")
+                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                onDispose { window.setSoftInputMode(previous) }
+            }
             backDispatcher = requireNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             val currentState by viewModel.uiState.collectAsState()
             TuneItAllTheme {
@@ -1518,7 +1547,7 @@ class TuneItAllFlowTest {
                 performTextClearance()
                 performTextInput("D1")
             }
-        composeRule.onNodeWithTag("back_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("back_button").assertIsDisplayed().performClick()
         composeRule.onNodeWithText(context.getString(R.string.tuning_library)).assertIsDisplayed()
         composeRule.onNodeWithText(createLabel).performClick()
         assertDefaultDraft()
@@ -1840,11 +1869,11 @@ class TuneItAllFlowTest {
             }
         }
 
-        val tuning = composeRule.onNodeWithTag("tuner_status_tuning")
-            .assertTextEquals("Standard E")
+        val frequency = composeRule.onNodeWithTag("tuner_frequency")
+            .assertTextEquals(context.getString(R.string.measured_frequency, 82.41))
             .fetchSemanticsNode().boundsInRoot
-        val mode = composeRule.onNodeWithTag("tuner_status_mode")
-            .assertTextEquals("Auto")
+        val direction = composeRule.onNodeWithTag("tuner_direction")
+            .assertTextEquals(context.getString(R.string.guide_hold))
             .fetchSemanticsNode().boundsInRoot
         val reference = composeRule.onNodeWithTag("tuner_status_reference")
             .assertTextEquals(context.getString(R.string.reference_pitch_value, 440.0))
@@ -1854,9 +1883,9 @@ class TuneItAllFlowTest {
         val ruler = composeRule.onNodeWithTag("cents_ruler").fetchSemanticsNode().boundsInRoot
         val headstock = composeRule.onNodeWithTag("headstock").fetchSemanticsNode().boundsInRoot
 
-        assertTrue(tuning.right <= mode.left)
-        assertTrue(mode.right <= reference.left)
-        assertTrue(tuning.top < noteBounds.top)
+        assertTrue(frequency.right <= direction.left)
+        assertTrue(direction.right <= reference.left)
+        assertTrue(frequency.top < noteBounds.top)
         assertTrue(noteBounds.bottom <= cents.top)
         assertTrue(cents.bottom <= ruler.top)
         assertTrue(ruler.bottom <= headstock.top)
@@ -2005,7 +2034,7 @@ class TuneItAllFlowTest {
         composeRule.onNodeWithTag("detected_note").assertIsDisplayed()
         composeRule.onNodeWithTag("cents_ruler").assertIsDisplayed()
         composeRule.onNodeWithTag("bottom_item_tuner", useUnmergedTree = true).assertIsDisplayed()
-        listOf("tuner_status_tuning", "tuner_status_mode", "tuner_status_reference", "signed_cents")
+        listOf("tuner_frequency", "tuner_direction", "tuner_status_reference", "signed_cents")
             .forEach { tag ->
                 composeRule.onNodeWithTag(tag, useUnmergedTree = true)
                     .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getResults ->

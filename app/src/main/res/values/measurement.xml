@@ -1,0 +1,4 @@
+<resources>
+    <string name="measured_frequency" translatable="false">%1$.1f Hz</string>
+    <string name="no_frequency" translatable="false">— Hz</string>
+</resources>

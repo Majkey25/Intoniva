@@ -9,9 +9,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
@@ -27,14 +27,17 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -57,15 +60,22 @@ fun Headstock(
     notation: NoteNotation,
     onStringSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    checkedStrings: Set<Int> = emptySet(),
 ) {
     require(notes.size == layout.stringCount) { "Headstock notes must match the layout" }
     require(selectedIndex == null || selectedIndex in notes.indices) { "Selected string must fit the headstock" }
     val sides = layout.sides()
     val rows = max(sides.left, sides.right)
     val inline = sides.left == 0 || sides.right == 0
-    val rowHeight = if (inline) INLINE_PEG_ROW_HEIGHT else PEG_ROW_HEIGHT
-    val pegWidth = if (inline) INLINE_PEG_WIDTH else PEG_WIDTH
-    val pegHeight = if (inline) INLINE_PEG_HEIGHT else PEG_HEIGHT
+    val density = LocalDensity.current
+    val typography = MaterialTheme.typography
+    val title = if (inline) typography.titleSmall else typography.titleMedium
+    val contentHeight = with(density) {
+        title.lineHeight.toDp() + typography.labelSmall.lineHeight.toDp() + 8.dp
+    }
+    val pegHeight = maxOf(if (inline) INLINE_PEG_HEIGHT else PEG_HEIGHT, contentHeight)
+    val rowHeight = maxOf(if (inline) INLINE_PEG_ROW_HEIGHT else PEG_ROW_HEIGHT, pegHeight)
+    val defaultWidth = if (inline) INLINE_PEG_WIDTH else PEG_WIDTH
     val topPadding = if (layout == HeadstockLayout.INLINE_6) 0.dp else HEADSTOCK_TOP_PADDING
     val bottomPadding = if (layout == HeadstockLayout.INLINE_6) 0.dp else HEADSTOCK_BOTTOM_PADDING
     val desiredCenterWidth = when (layout) {
@@ -81,17 +91,18 @@ fun Headstock(
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BoxWithConstraints(
             modifier = modifier
-                .height(totalHeight)
+                .heightIn(min = totalHeight)
                 .testTag("headstock"),
             contentAlignment = Alignment.Center,
         ) {
+            val pegWidth = maxOf(defaultWidth, minOf(defaultWidth * density.fontScale, (maxWidth - 80.dp) / 2))
             val centerWidth = minOf(desiredCenterWidth, (maxWidth - pegWidth * 2).coerceAtLeast(0.dp))
             if (layout == HeadstockLayout.SPLIT_3_3) {
                 Image(
                     painter = painterResource(R.drawable.headstock_3x3_noun),
                     contentDescription = null,
                     modifier = Modifier
-                        .size(SplitHeadstockGeometry.imageSize)
+                        .size(minOf(SplitHeadstockGeometry.imageSize, centerWidth))
                         .testTag("headstock_3x3_image"),
                     contentScale = ContentScale.Fit,
                     colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground),
@@ -102,13 +113,13 @@ fun Headstock(
                     painter = painterResource(R.drawable.headstock_6_inline_noun),
                     contentDescription = null,
                     modifier = Modifier
-                        .size(InlineSixGeometry.imageSize)
+                        .size(minOf(InlineSixGeometry.imageSize, centerWidth))
                         .testTag("headstock_6_inline_image"),
                     contentScale = ContentScale.Fit,
                     colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground),
                 )
             }
-            Canvas(modifier = Modifier.fillMaxSize().testTag("headstock_drawing")) {
+            Canvas(modifier = Modifier.matchParentSize().testTag("headstock_drawing")) {
                 val centerX = size.width / 2f
                 val top = 4.dp.toPx()
                 val bottom = size.height - 4.dp.toPx()
@@ -167,7 +178,7 @@ fun Headstock(
 
             Column(
                 verticalArrangement = Arrangement.Top,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Spacer(modifier = Modifier.height(topPadding))
                 repeat(rows) { row ->
@@ -177,7 +188,7 @@ fun Headstock(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(rowHeight),
+                            .heightIn(min = rowHeight),
                     ) {
                         Peg(
                             index = leftIndex,
@@ -189,6 +200,7 @@ fun Headstock(
                             pegWidth = pegWidth,
                             pegHeight = pegHeight,
                             compact = inline,
+                            checked = leftIndex != null && leftIndex in checkedStrings,
                         )
                         Spacer(modifier = Modifier.width(centerWidth))
                         Peg(
@@ -201,9 +213,11 @@ fun Headstock(
                             pegWidth = pegWidth,
                             pegHeight = pegHeight,
                             compact = inline,
+                            checked = rightIndex != null && rightIndex in checkedStrings,
                         )
                     }
                 }
+                Spacer(modifier = Modifier.height(bottomPadding))
             }
         }
     }
@@ -220,11 +234,13 @@ private fun Peg(
     pegWidth: Dp,
     pegHeight: Dp,
     compact: Boolean,
+    checked: Boolean,
 ) {
     if (index == null) {
         Spacer(modifier = Modifier.width(pegWidth).height(pegHeight))
         return
     }
+    val checkedDescription = stringResource(R.string.in_tune)
     val selected = index == selectedIndex
     val note = formatNote(notes[index], notation)
     val stringNumber = instrumentStringNumber(index, notes.size)
@@ -256,9 +272,10 @@ private fun Peg(
         contentPadding = PaddingValues(0.dp),
         modifier = Modifier
             .width(pegWidth)
-            .height(pegHeight)
+            .heightIn(min = pegHeight)
             .semantics {
                 this.selected = selected
+                if (checked) stateDescription = checkedDescription
                 contentDescription = description
             },
     ) {
@@ -267,13 +284,22 @@ private fun Peg(
                 note,
                 fontWeight = FontWeight.SemiBold,
                 style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
-                modifier = Modifier.testTag("headstock_note_$stringNumber"),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().testTag("headstock_note_$stringNumber"),
             )
-            Text(
-                "$stringNumber",
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.testTag("headstock_number_$stringNumber"),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (checked) {
+                    androidx.compose.material3.Icon(
+                        painterResource(R.drawable.ic_pitch_check), null, modifier = Modifier.size(14.dp),
+                    )
+                }
+                Text(
+                    "$stringNumber",
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.width(28.dp).testTag("headstock_number_$stringNumber"),
+                )
+            }
         }
     }
 }

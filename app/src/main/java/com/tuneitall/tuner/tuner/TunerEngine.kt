@@ -58,8 +58,9 @@ class TunerEngine(private val clockMillis: () -> Long = { System.nanoTime() / 1_
             TunerMode.MANUAL -> tuning.notesLowToHigh[selectedString].also { currentTarget = it }
             TunerMode.CHROMATIC -> applyHysteresis(detected, hertz, referencePitch)
         }
-        val cents = MusicMath.cents(hertz, MusicMath.frequency(target, referencePitch))
-        val observedCents = MusicMath.cents(estimate.hertz, MusicMath.frequency(target, referencePitch))
+        val targetHertz = MusicMath.frequency(target, referencePitch)
+        val cents = MusicMath.cents(hertz, targetHertz)
+        val observedCents = MusicMath.cents(estimate.hertz, targetHertz)
         return TunerReading(
             detected = detected,
             target = target,
@@ -82,11 +83,13 @@ class TunerEngine(private val clockMillis: () -> Long = { System.nanoTime() / 1_
         tuning: TuningPreset,
         referencePitch: ReferencePitch,
     ): MidiNote {
+        // Measure the pitch in fractional semitones once, even on a nine-string instrument.
+        val pitch = MusicMath.fractionalMidi(hertz, referencePitch)
         var closest = tuning.notesLowToHigh.first()
-        var closestDistance = distanceInCents(hertz, closest, referencePitch)
+        var closestDistance = abs(pitch - closest.value)
         for (index in 1 until tuning.notesLowToHigh.size) {
             val note = tuning.notesLowToHigh[index]
-            val distance = distanceInCents(hertz, note, referencePitch)
+            val distance = abs(pitch - note.value)
             if (distance < closestDistance) {
                 closest = note
                 closestDistance = distance
