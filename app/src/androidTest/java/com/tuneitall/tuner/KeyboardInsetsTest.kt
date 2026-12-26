@@ -81,6 +81,8 @@ class KeyboardInsetsTest {
         requireKeyboard()
         compose.onNodeWithText(text(R.string.save_and_tune)).performScrollTo().assertIsDisplayed()
         requireKeyboard()
+        compose.onNodeWithTag("back_button").assertIsDisplayed().performClick()
+        compose.onNodeWithText(text(R.string.tuning_library)).assertIsDisplayed()
     }
 
     @Test

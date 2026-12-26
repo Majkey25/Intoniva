@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalActivity
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -1502,6 +1504,14 @@ class TuneItAllFlowTest {
         val viewModel = TunerViewModel(ApplicationProvider.getApplicationContext())
         lateinit var backDispatcher: OnBackPressedDispatcher
         composeRule.setContent {
+            // Match MainActivity. The test host can otherwise pan the whole window above the keyboard.
+            val window = requireNotNull(LocalActivity.current).window
+            DisposableEffect(window) {
+                val previous = window.attributes.softInputMode
+                @Suppress("DEPRECATION")
+                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                onDispose { window.setSoftInputMode(previous) }
+            }
             backDispatcher = requireNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             val currentState by viewModel.uiState.collectAsState()
             TuneItAllTheme {

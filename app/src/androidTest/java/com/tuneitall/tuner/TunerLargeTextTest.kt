@@ -161,7 +161,11 @@ class TunerLargeTextTest {
     }
 
     private fun assertFullyLaidOut(tag: String, result: TextLayoutResult) {
-        assertFalse("$tag omitted or clipped text: ${result.layoutInput.text}", result.hasVisualOverflow)
+        assertFalse(
+            "$tag omitted or clipped text: ${result.layoutInput.text}, size ${result.size}, " +
+                "paragraph ${result.multiParagraph.width} x ${result.multiParagraph.height}, ${result.layoutInput.constraints}",
+            result.hasVisualOverflow,
+        )
         repeat(result.lineCount) { line ->
             val lineWidth = result.getLineRight(line) - result.getLineLeft(line)
             assertTrue("$tag line $line is wider than its layout", lineWidth <= result.size.width + 1f)

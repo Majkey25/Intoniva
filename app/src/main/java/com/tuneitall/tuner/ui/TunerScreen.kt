@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -363,6 +364,7 @@ private fun TunerTopBar(
     onOpenLibrary: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
+    val stacked = !chromatic && LocalDensity.current.fontScale > 1.4f
     val favoriteDescription = stringResource(if (favorite) R.string.remove_favorite else R.string.add_favorite)
     val chooseTuningDescription = stringResource(R.string.choose_tuning_current, tuningName)
     Row(
@@ -379,6 +381,7 @@ private fun TunerTopBar(
         } else {
             OutlinedButton(
                 onClick = onOpenLibrary,
+                contentPadding = if (stacked) PaddingValues(12.dp) else ButtonDefaults.ContentPadding,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onBackground),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 shape = MaterialTheme.shapes.medium,
@@ -404,18 +407,21 @@ private fun TunerTopBar(
                 }
                 Icon(painterResource(R.drawable.ic_expand_more), contentDescription = null)
             }
-            FavoriteButton(favorite, favoriteDescription, onToggleFavorite)
         }
-        IconButton(
-            onClick = onOpenSettings,
-            modifier = Modifier.testTag("tuner_settings"),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_settings),
-                contentDescription = stringResource(R.string.settings),
-                modifier = Modifier.size(24.dp).testTag("tuner_settings_icon"),
-            )
+        val actions: @Composable () -> Unit = {
+            if (!chromatic) FavoriteButton(favorite, favoriteDescription, onToggleFavorite)
+            IconButton(
+                onClick = onOpenSettings,
+                modifier = Modifier.testTag("tuner_settings"),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_settings),
+                    contentDescription = stringResource(R.string.settings),
+                    modifier = Modifier.size(24.dp).testTag("tuner_settings_icon"),
+                )
+            }
         }
+        if (stacked) Column { actions() } else Row { actions() }
     }
 }
 

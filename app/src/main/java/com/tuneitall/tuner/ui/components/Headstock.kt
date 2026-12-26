@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -298,7 +297,7 @@ private fun Peg(
                     "$stringNumber",
                     style = MaterialTheme.typography.labelSmall,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.widthIn(min = 24.dp).testTag("headstock_number_$stringNumber"),
+                    modifier = Modifier.width(28.dp).testTag("headstock_number_$stringNumber"),
                 )
             }
         }
