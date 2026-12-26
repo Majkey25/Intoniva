@@ -204,8 +204,8 @@ class ReleaseBundleFixture {
 }
 '@)
     foreach ($case in @(
-        @{ Variant = "native-code"; Error = "Optimized release must not contain unused native libraries" },
-        @{ Variant = "native-missing"; Error = "Optimized release must not contain unused native libraries" },
+        @{ Variant = "native-code"; Error = "Unexpected native library set in release bundle" },
+        @{ Variant = "native-missing"; Error = "Unexpected native library set in release bundle" },
         @{ Variant = "dex-bridge"; Error = "Release still references the removed graphics-path native bridge" },
         @{ Variant = "dex-window-color"; Error = "Release still references deprecated system-bar color setters" },
         @{ Variant = "r8-missing"; Error = "R8 optimization metadata is missing" },
