@@ -15,8 +15,9 @@ internal class YinDifference {
             real = DoubleArray(size)
             imaginary = DoubleArray(size)
         } else {
-            real.fill(0.0)
-            imaginary.fill(0.0)
+            // The loop below overwrites both prefixes, including on a shorter frame.
+            real.fill(0.0, length)
+            imaginary.fill(0.0, count)
         }
         // A common offset preserves every delta without subtracting large DC energies later.
         val offset = samples[start]

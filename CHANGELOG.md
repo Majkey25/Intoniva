@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0, 2026-12-26
+
+* Search Android tunings with a mix of sharps and flats. Enter octaves only where they matter, as in E2-A-D3.
+* Skip pitch calculations for constant audio frames. Reuse FFT buffers and combine three harmonic projections in one pass.
+* Tune on the web with a microphone or play a reference note. Track strings, practise with an optional click and choose whether to save tuning settings.
+* Stop pending microphone requests from starting a session after a tool change. Show web privacy and storage controls on the site.
+
 ## 0.5.0, 2026-12-26
 
 * See the measured frequency and which way to tune. The shaded band follows your selected tolerance. A check appears when the note stays in tune.

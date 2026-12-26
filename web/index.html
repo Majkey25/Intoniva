@@ -1,10 +1,94 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#f4efe3"><meta name="color-scheme" content="light"><meta name="description" content="Private offline instrument tuner for guitar, bass and ukulele."><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./mark.svg"><link rel="apple-touch-icon" href="./icon-192.png"><link rel="stylesheet" href="./style.css"><title>Intoniva · Tuner</title></head>
-<body><main><header><img src="./brand.png" alt="" width="44" height="44"><div><strong>Intoniva</strong><small>INSTRUMENT TUNER</small></div><span class="badge">STUDIO</span></header>
-<nav class="modes" aria-label="Workspace"><button id="tunerTab" aria-pressed="true">Tuner</button><button id="tempoTab" aria-pressed="false">Tempo</button><button id="chordTab" aria-pressed="false">Chords</button></nav><div id="tunerPanel"><section class="instrument" aria-label="Pitch meter"><div class="topline"><span id="state">MIC OFF</span><span id="refLabel">A4 · 440 Hz</span></div>
-<div class="read"><output id="note">—</output><span id="hz">— Hz</span></div>
-<div id="scale" aria-hidden="true"><div class="zone"></div><div class="zero"></div><i id="needle"></i></div><div class="ticks" aria-hidden="true"><span>−50</span><span>0</span><span>+50</span></div><div class="feedback"><b id="cents">— ¢</b><span id="guide">Ready when you are</span></div></section>
-<div id="strings" class="strings" role="group" aria-label="Strings"></div><button id="mic" class="primary" type="button">Start microphone</button><p id="status" role="status">Pluck one open string at a time.</p>
-<div class="settings"><label for="preset">Tuning</label><select id="preset"></select><label for="target">Target string</label><select id="target"></select><label for="ref">Concert pitch (A4)</label><div><input id="ref" type="number" step=".01" min="410" max="480" value="440" inputmode="decimal" required> Hz</div></div>
-<details><summary id="customTitle">Custom tuning</summary><input id="customNotes" aria-label="Notes from lowest to highest string" placeholder="G0 D1 G1 C2 F2" maxlength="64"><button id="customSave">Save tuning</button><p id="customMessage" role="status"></p></details></div>
-<section id="tempoPanel" hidden><span class="eyebrow">PRACTICE / 02</span><h1>Pulse</h1><p id="tempoHint">Visual metronome · tap or set your tempo</p><div class="tempoNum"><output id="tempoValue">120</output><small>BPM</small></div><input id="bpm" aria-label="BPM" type="range" min="20" max="400" value="120"><div class="tempoBtns"><button id="slower">−1</button><button id="tap">Tap tempo</button><button id="faster">+1</button></div><label id="meterLabel" for="meter">Beats per bar</label><select id="meter"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option></select><div id="beats" class="beats" aria-hidden="true"></div><button id="tempoRun" class="primary">Start pulse</button></section><section id="chordPanel" hidden><span class="eyebrow">HARMONY / 03</span><h1 id="chordTitle">Chord book</h1><p id="chordHint">Standard guitar · strings from low E to high E.</p><label for="chordSelect" id="shapeLabel">Shape</label> <select id="chordSelect"></select><div id="chordDraw"></div><p id="chordKey">× mute · ○ open · ● fretted</p></section><footer><span id="privacy">Microphone audio stays on this device.</span><span id="offline" role="status"></span></footer></main><script type="module" src="./app.mjs"></script><script type="module" src="./studio.mjs"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; worker-src 'self'">
+  <meta name="theme-color" content="#f6f3eb">
+  <meta name="description" content="Tune by ear or with a microphone. Practise with a metronome and guitar chord diagrams.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./mark.svg">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+  <title>Intoniva · Tuner</title>
+</head>
+<body>
+<main>
+  <header>
+    <a class="brand" href="../"><img src="./icon-192.png" alt="" width="42" height="42">Intoniva</a>
+    <a id="privacy" href="../privacy/#web">Privacy</a>
+  </header>
+  <nav class="modes" id="modes" aria-label="Tools">
+    <button id="tunerTab" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 3v9a5 5 0 0 0 10 0V3m-5 14v5"/></svg><span id="tunerName">Tuner</span></button>
+    <button id="tempoTab" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3h4l5 18H5zM12 17l8-12M8 17h8"/></svg>Tempo</button>
+    <button id="chordTab" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16v16H4zm0 8h16M12 4v16"/><circle cx="12" cy="8" r="2"/><circle cx="4" cy="16" r="2"/></svg><span id="chordName">Chords</span></button>
+  </nav>
+  <div id="tunerPanel">
+    <section class="console">
+      <div class="instrument">
+        <div class="line"><span id="state">MIC OFF</span><span id="refLabel">A4 · 440 Hz</span></div>
+        <div id="scale">
+          <svg aria-hidden="true" viewBox="0 0 320 88">
+            <path d="M20 74Q160 -30 300 74" stroke="#667f76" fill="none"/>
+            <path d="M20 66Q160 -38 300 66" pathLength="200" stroke="#becfc4" stroke-width="9" stroke-dasharray="1 3" fill="none"/><path d="M20 66Q160 -38 300 66" pathLength="200" stroke="#efebd8" stroke-width="16" stroke-dasharray="1 19" fill="none"/>
+            <path d="M146 23Q160 21 174 23" stroke="#93e0ac" stroke-width="5" fill="none"/>
+            <g fill="#e1e9d8" font-size="12" text-anchor="middle"><text x="33" y="86">−50</text><text x="287" y="86">+50</text></g>
+            <path id="needle" d="M160 4l5 33-5 7-5-7Z"/>
+          </svg>
+          <output id="note">E2</output>
+        </div>
+        <div id="hz"></div>
+        <div class="line feedback"><span id="guide" role="status"></span><b id="cents"></b></div>
+      </div>
+      <div class="line" id="progress"><span id="count" role="status"></span><button id="reset" disabled>Reset</button></div>
+      <div id="strings" role="group" aria-label="Strings"></div>
+      <div class="actions">
+        <button id="mic" class="primary"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4"/></svg><span id="micLabel">Start microphone</span></button>
+        <button id="listen"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3zM17 9q3 3 0 6m3-9q5 6 0 12"/></svg><span id="toneLabel"></span></button>
+      </div>
+      <p id="status" role="status"></p>
+    </section>
+    <section class="settings">
+      <label id="presetTitle" for="preset">Tuning</label>
+      <select id="preset"></select>
+      <div class="fields">
+        <div><label id="targetTitle" for="target">Target string</label><select id="target"></select></div>
+        <div><label for="ref">A4 (Hz)</label><input id="ref" type="number" step=".01" min="410" max="480" value="440" inputmode="decimal" required></div>
+      </div>
+      <details>
+        <summary id="customTitle">Custom tuning</summary>
+        <label id="notesLabel" for="customNotes">Notes in string order, with octaves</label>
+        <div class="actions"><input id="customNotes" placeholder="G0 D1 G1 C2 F2" maxlength="64" autocomplete="off" spellcheck="false"><button id="customSave">Apply</button></div>
+        <p id="customMessage" role="status"></p>
+      </details>
+      <label class="check"><input id="remember" autocomplete="off" type="checkbox"><span id="saveLabel">Remember tuning and A4 here</span></label>
+      <p id="storageStatus" role="status"></p>
+    </section>
+  </div>
+  <section id="tempoPanel" hidden>
+    <h1 id="tempoTitle">Metronome</h1>
+    <div class="tempoNum"><output id="tempoValue">120</output> BPM</div>
+    <div id="beats" aria-hidden="true"></div>
+    <input id="bpm" aria-label="BPM" type="range" min="20" max="400" value="120">
+    <div class="tempoBtns"><button id="half">½×</button><button id="slower">−1</button><button id="tap">Tap tempo</button><button id="faster">+1</button><button id="twice">2×</button></div>
+    <div class="line"><label id="meterLabel" for="meter">Beats per bar</label><select id="meter"><option>1</option><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option></select></div>
+    <label class="check"><input id="click" type="checkbox" autocomplete="off"><span id="clickLabel">Play clicks</span></label>
+    <button id="tempoRun" class="primary">Start metronome</button>
+    <p id="tempoStatus" role="status"></p>
+  </section>
+  <section id="chordPanel" hidden>
+    <h1 id="chordTitle">Chord book</h1>
+    <p id="chordHint">Standard guitar · low E to high E</p>
+    <div class="line"><label for="chordSelect" id="shapeLabel">Shape</label><select id="chordSelect"></select></div>
+    <div id="chordDraw"></div>
+    <p id="chordKey">× mute · ○ open · ● fretted</p>
+  </section>
+  <footer>
+    <div class="line"><span id="local">Audio stays on this device.</span><span id="offline" role="status"></span></div>
+    <nav><a id="terms" href="../terms/">Terms</a><a id="cookies" href="../cookies/">Storage</a><a id="legal" href="../legal/">All policies</a><a id="support" href="../support/">Help</a><a id="license" href="https://github.com/Majkey25/Intoniva/blob/main/LICENSE">MIT licence</a></nav>
+  </footer>
+</main>
+<script type="module" src="./app.mjs"></script>
+</body>
+</html>
