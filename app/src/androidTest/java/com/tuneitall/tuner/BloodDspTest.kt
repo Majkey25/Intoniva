@@ -27,7 +27,7 @@ class BloodDspTest {
     }
 
     @Test
-    fun nativeTransformMatchesKotlinAndCanCancelWithoutOverwritingInput() {
+    fun nativeTransformMatchesKotlinAndExposesProgressAtCancellation() {
         if (!supported()) return
         for (size in listOf(4, 16, 512, 2048, 4096, 8192, 32768)) {
             val rng = Random(size)
@@ -37,17 +37,28 @@ class BloodDspTest {
             val expectedImag = imag.copyOf()
             val plan = FftPlan.forSize(size)
             if (size >= 2048) {
+                val partialReal = real.copyOf()
+                val partialImag = imag.copyOf()
                 var checks = 0
                 try {
-                    BloodDsp.transform(real, imag, plan.twiddles) {
+                    BloodDsp.transform(partialReal, partialImag, plan.twiddles) {
                         if (++checks > 1) throw CancellationException()
                     }
                     fail("Missing cancellation")
                 } catch (_: CancellationException) {
                     assertEquals(2, checks)
                 }
-                assertArrayEquals(expectedReal, real, 0.0)
-                assertArrayEquals(expectedImag, imag, 0.0)
+                var referenceChecks = 0
+                try {
+                    plan.transform(expectedReal, expectedImag) { ++referenceChecks > 1 }
+                    fail("Missing reference cancellation")
+                } catch (_: CancellationException) {
+                    assertEquals(2, referenceChecks)
+                }
+                assertArrayEquals(expectedReal, partialReal, 1e-10)
+                assertArrayEquals(expectedImag, partialImag, 1e-10)
+                real.copyInto(expectedReal)
+                imag.copyInto(expectedImag)
             }
             plan.transform(expectedReal, expectedImag) { false }
             assertTrue(BloodDsp.transform(real, imag, plan.twiddles) {})

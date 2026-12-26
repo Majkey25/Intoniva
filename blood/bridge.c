@@ -6,45 +6,54 @@
 #define LENGTH(a) (*env)->GetArrayLength(env, a)
 #define FAILED() (*env)->ExceptionCheck(env)
 
-// All outputs are staged. A rejected call or cancellation can never leave a
-// partially transformed input for Kotlin to use on the fallback path.
+// The cancellation callback observes the same in-place progress as the Kotlin FFT.
+// Use regular JNI array access, never a critical region across a Java callback.
 DSP(transform)(JNIEnv *env, jobject self, jdoubleArray real, jdoubleArray imaginary,
                jdoubleArray twiddles, jobject checkpoint) {
     (void)self;
     const jsize n = LENGTH(real), count = LENGTH(twiddles);
-    if (n < 4 || n > 65536 || n != LENGTH(imaginary) || count > 2 * n) return JNI_FALSE;
+    if (n < 4 || n > 65536 || (n & (n - 1)) || n != LENGTH(imaginary) ||
+        (*env)->IsSameObject(env, real, imaginary)) return JNI_FALSE;
+    int first = n;
+    while (first > 2) first >>= 2;
+    if (count != 2 * (n - first)) return JNI_FALSE;
     jclass cls = (*env)->GetObjectClass(env, checkpoint);
     if (!cls) return JNI_FALSE;
     jmethodID run = (*env)->GetMethodID(env, cls, "run", "()V");
     if (!run) return JNI_FALSE;
-    double *re = malloc((size_t)(2 * n + count) * sizeof(double));
+    jboolean copiedRe, copiedIm, success = JNI_FALSE;
+    jdouble *re = (*env)->GetDoubleArrayElements(env, real, &copiedRe);
     if (!re) return JNI_FALSE;
-    double *im = re + n, *table = im + n;
-    jboolean success = JNI_FALSE;
-    (*env)->GetDoubleArrayRegion(env, real, 0, n, re);
-    if (FAILED()) goto done;
-    (*env)->GetDoubleArrayRegion(env, imaginary, 0, n, im);
-    if (FAILED()) goto done;
-    (*env)->GetDoubleArrayRegion(env, twiddles, 0, count, table);
-    if (FAILED()) goto done;
+    jdouble *im = (*env)->GetDoubleArrayElements(env, imaginary, &copiedIm);
+    jdouble *table = im ? (*env)->GetDoubleArrayElements(env, twiddles, NULL) : NULL;
+    if (!table) goto done;
+
     int q = intoniva_prepare(re, n, im, n);
-    if (q <= 0 || blood_last_trap_code() || count != 2 * (n - q)) goto done;
+    if (q != first || blood_last_trap_code()) goto failed;
     int base = 0;
     for (; q < n; q *= 4) {
         for (int start = 0; start < n/4; start += 256) {
+            if (copiedRe) (*env)->SetDoubleArrayRegion(env, real, 0, n, re);
+            if (FAILED()) goto done;
+            if (copiedIm) (*env)->SetDoubleArrayRegion(env, imaginary, 0, n, im);
+            if (FAILED()) goto done;
             (*env)->CallVoidMethod(env, checkpoint, run);
             if (FAILED()) goto done;
             const int end = start + 256 < n/4 ? start + 256 : n/4;
-            if (!intoniva_stage(re, n, im, n, table, count, q, base, start, end) || blood_last_trap_code()) goto done;
+            if (!intoniva_stage(re, n, im, n, table, count, q, base, start, end) || blood_last_trap_code()) goto failed;
         }
         base += q * 6;
     }
-    (*env)->SetDoubleArrayRegion(env, real, 0, n, re);
-    if (FAILED()) goto done;
-    (*env)->SetDoubleArrayRegion(env, imaginary, 0, n, im);
-    success = !FAILED();
+    success = JNI_TRUE;
+    goto done;
+failed:
+    // The input has changed. Retrying the transform on it would corrupt analysis.
+    cls = (*env)->FindClass(env, "java/lang/IllegalStateException");
+    if (cls) (*env)->ThrowNew(env, cls, "Native FFT failed during a transform");
 done:
-    free(re);
+    if (table) (*env)->ReleaseDoubleArrayElements(env, twiddles, table, JNI_ABORT);
+    if (im) (*env)->ReleaseDoubleArrayElements(env, imaginary, im, 0);
+    (*env)->ReleaseDoubleArrayElements(env, real, re, 0);
     return success;
 }
 
