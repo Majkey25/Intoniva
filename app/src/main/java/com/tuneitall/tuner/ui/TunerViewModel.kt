@@ -750,7 +750,10 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun updateDetectionContextLocked(transform: (TunerUiState) -> TunerUiState) {
-        mutableUiState.update(transform)
+        // A mode change can overtake a confirmed sample still waiting for the UI.
+        mutableUiState.update { current ->
+            transform(current.copy(checkedStrings = stringChecks))
+        }
         detectionContextRevision++
         resetDetectionStateLocked()
     }
