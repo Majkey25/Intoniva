@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -78,6 +79,31 @@ class TunerLargeTextTest {
                 assertTrue(getResults(results))
             }
             assertFullyLaidOut("mode_selector $label", results.single())
+        }
+    }
+
+    @Test
+    fun largeCheckedPegsAndLiveDirectionKeepTheirLabels() {
+        var layout by mutableStateOf(HeadstockLayout.SPLIT_3_3)
+        val note = state().tuning.notesLowToHigh.first()
+        compose.setContent {
+            CompactLargeTextTuner(
+                state().copy(
+                    headstockLayout = layout,
+                    checkedStrings = setOf(0),
+                    reading = TunerReading(note, note, 81.9, -11.0, false),
+                    listening = true,
+                ),
+                ThemeFont.SYSTEM,
+            )
+        }
+        for (tag in listOf("tuner_frequency", "tuner_direction")) assertFullyLaidOut(tag, textLayout(tag))
+        for (shape in listOf(HeadstockLayout.SPLIT_3_3, HeadstockLayout.INLINE_6)) {
+            compose.runOnIdle { layout = shape }
+            for (tag in listOf("headstock_note_6", "headstock_number_6")) {
+                compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo()
+                assertFullyLaidOut(tag, textLayout(tag))
+            }
         }
     }
 

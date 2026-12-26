@@ -1,12 +1,9 @@
 package com.tuneitall.tuner
 
-import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Context
-import android.content.pm.PackageManager
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
-import android.os.ParcelFileDescriptor
 import android.os.Build
 import android.graphics.Rect
 import android.graphics.Color
@@ -46,10 +43,7 @@ class KeyboardInsetsTest {
             val context = instrumentation.targetContext
             check(context.packageName.endsWith(".qa"))
             context.getSharedPreferences("tuneitall_preferences", Context.MODE_PRIVATE).edit().clear().commit()
-            ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(
-                "pm grant ${context.packageName} ${Manifest.permission.RECORD_AUDIO}",
-            )).bufferedReader().use { assertTrue(it.readText().isBlank()) }
-            assertEquals(PackageManager.PERMISSION_GRANTED, context.checkSelfPermission(Manifest.permission.RECORD_AUDIO))
+            grantQaMicrophonePermission()
         }
     }).around(compose)
 

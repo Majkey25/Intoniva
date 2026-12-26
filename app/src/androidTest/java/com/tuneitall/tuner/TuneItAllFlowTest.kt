@@ -1537,7 +1537,7 @@ class TuneItAllFlowTest {
                 performTextClearance()
                 performTextInput("D1")
             }
-        composeRule.onNodeWithTag("back_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("back_button").assertIsDisplayed().performClick()
         composeRule.onNodeWithText(context.getString(R.string.tuning_library)).assertIsDisplayed()
         composeRule.onNodeWithText(createLabel).performClick()
         assertDefaultDraft()

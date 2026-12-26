@@ -249,7 +249,8 @@ private fun DirectionLabel(direction: Int, modifier: Modifier) {
             fontWeight = FontWeight.Bold,
             color = color,
             textAlign = TextAlign.Center,
-            modifier = (if (showIcon) Modifier else Modifier.fillMaxWidth()).testTag("tuner_direction"),
+            modifier = (if (showIcon && LocalDensity.current.fontScale <= 1.4f) Modifier else Modifier.fillMaxWidth())
+                .testTag("tuner_direction"),
         )
     }
 }

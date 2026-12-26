@@ -175,6 +175,7 @@ class TunerAudioRegressionTest {
 
     @Test
     fun rapidTunerStopRestartRetryAndSourceChangesRemainCurrentWithoutBlockingMain() {
+        grantQaMicrophonePermission()
         val viewModel = TunerViewModel(ApplicationProvider.getApplicationContext<Application>())
         val store = ViewModelStore().apply { put("tuner-lifecycle", viewModel) }
         val original = viewModel.uiState.value.audioSettings
@@ -234,6 +235,7 @@ class TunerAudioRegressionTest {
 
     @Test
     fun reportFloatMicrophonePrecisionWithoutSavingAudio() {
+        grantQaMicrophonePermission()
         composeRule.setContent { }
         val minimum = AudioRecord.getMinBufferSize(48_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT)
         assumeTrue("Device does not support float microphone capture", minimum > 0)
@@ -271,6 +273,7 @@ class TunerAudioRegressionTest {
 
     @Test
     fun microphoneDeliversRegularOverlappingWindowsAndCanRestart() {
+        grantQaMicrophonePermission()
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals(PackageManager.PERMISSION_GRANTED, context.checkSelfPermission(Manifest.permission.RECORD_AUDIO))
         composeRule.setContent { }
