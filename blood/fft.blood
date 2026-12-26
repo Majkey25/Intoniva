@@ -1,8 +1,15 @@
 namespace intoniva
 
+priv type FftSize = u64 where self >= 2 && self <= 65536 && (self & (self - 1)) == 0
+
+// An odd exponent needs one radix-two pass before the radix-four stages.
+priv fn first_quarter(n: FftSize) -> u64 {
+    if (n & 0xaaaa) != 0 { 2 } else { 1 }
+}
+
 // The host caches the sine/cosine pairs in stage order, just like FftPlan.
 // Adjacent real and imaginary arrays are independent, including for packed stereo.
-priv fn reorder(mut re: [f64], mut im: [f64]) -> u64 {
+priv fn reorder(mut re: [f64], mut im: [f64], first: u64) {
     let n = re.len()
     let j: u64 = 0
     for i in 1..n {
@@ -21,8 +28,6 @@ priv fn reorder(mut re: [f64], mut im: [f64]) -> u64 {
             im[j] = b
         }
     }
-    let first = n
-    while first > 2 { first >>= 2 }
     if first == 2 {
         for pair in 0..(n / 2) {
             let i = pair * 2
@@ -34,7 +39,6 @@ priv fn reorder(mut re: [f64], mut im: [f64]) -> u64 {
             im[i] += b
         }
     }
-    first
 }
 
 priv fn radix_four(mut re: [f64], mut im: [f64], table: [f64], q: u64, base: u64, start: u64, end: u64) {
@@ -73,13 +77,14 @@ priv fn radix_four(mut re: [f64], mut im: [f64], table: [f64], q: u64, base: u64
 }
 
 priv fn valid_fft(n: u64, other: u64) -> bool {
-    n >= 2 && n <= 65536 && n == other && (n & (n-1)) == 0
+    n == other && FftSize.check(n) is .Some(_)
 }
 
 priv fn transform(mut re: [f64], mut im: [f64], table: [f64]) -> i32 {
-    if !valid_fft(re.len(), im.len()) { return 0 }
-    let q = reorder(mut re, mut im)
-    if table.len() != 2 * (re.len() - q) { return 0 }
+    let .Some(n) = FftSize.check(re.len()) else { return 0 }
+    let q = first_quarter(n)
+    if im.len() != n || table.len() != 2 * (n - q) { return 0 }
+    reorder(mut re, mut im, q)
     let base: u64 = 0
     while q < re.len() {
         radix_four(mut re, mut im, table, q, base, 0, re.len() / 4)
@@ -97,16 +102,24 @@ pub fn fft(mut re: [f64], mut im: [f64], table: [f64]) -> i32 {
 // Song imports check cancellation between groups of at most 256 butterflies.
 @export("intoniva_prepare")
 pub fn prepare(mut re: [f64], mut im: [f64]) -> i32 {
-    if !valid_fft(re.len(), im.len()) { return 0 }
-    reorder(mut re, mut im).to_i32()
+    let .Some(n) = FftSize.check(re.len()) else { return 0 }
+    if im.len() != n { return 0 }
+    let first = first_quarter(n)
+    reorder(mut re, mut im, first)
+    first.to_i32()
 }
 
 @export("intoniva_stage")
 pub fn stage(mut re: [f64], mut im: [f64], table: [f64], quarter: u32, at: u32, offset: u32, stop: u32) -> i32 {
     let q = quarter.to_u64()
+    let .Some(span) = FftSize.check(q * 4) else { return 0 }
     let base = at.to_u64()
-    if !valid_fft(re.len(), im.len()) || q == 0 || q * 4 > re.len() || (q & (q - 1)) != 0 ||
-        stop.to_u64() > re.len() / 4 || offset >= stop || base + 6 * q > table.len() { return 0 }
+    let .Some(n) = FftSize.check(re.len()) else { return 0 }
+    let first = first_quarter(n)
+    // Each previous quarter contributes six twiddle values per column.
+    if im.len() != n || span > n || first_quarter(span) != first ||
+        base != 2 * (q - first) ||
+        table.len() != 2 * (n - first) || stop.to_u64() > n / 4 || offset >= stop { return 0 }
     radix_four(mut re, mut im, table, q, base, offset.to_u64(), stop.to_u64())
     1
 }
