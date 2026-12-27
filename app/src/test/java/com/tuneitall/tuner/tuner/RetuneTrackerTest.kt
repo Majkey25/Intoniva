@@ -156,7 +156,7 @@ class RetuneTrackerTest {
     @Test
     fun `a silent crossing stays uncertain when another string interrupts a partial turn`() {
         val starts = preset("guitar-6-standard-c-sharp").notesLowToHigh
-        for (end in listOf(520, 534)) {
+        for (end in listOf(526, 534)) {
             for (returnPitch in listOf(56.0, 57.0)) {
                 val tracker = RetuneTracker(starts, standard.notesLowToHigh)
                 for (step in 520..end) tracker.update(step / 10.0, starts)
@@ -181,6 +181,46 @@ class RetuneTrackerTest {
             assertEquals(RetuneMatch(4, StringMatch.KNOWN), tracker.update(step / 10.0, starts))
             assertTrue(tracker.unresolvedPegs.isEmpty())
         }
+    }
+
+    @Test
+    fun `a quick change after confirming G does not invalidate its check`() {
+        val starts = preset("guitar-6-standard-c-sharp").notesLowToHigh.toMutableList()
+        val targets = standard.notesLowToHigh
+        val tracker = RetuneTracker(starts, targets)
+        for (step in 520..550) tracker.update(step / 10.0, starts)
+        starts[3] = targets[3]
+        assertEquals(StringMatch.AMBIGUOUS, tracker.update(56.0, starts).match)
+        assertTrue(tracker.unresolvedPegs.isEmpty())
+        tracker.startNewPluck()
+        assertEquals(RetuneMatch(4, StringMatch.KNOWN), tracker.update(56.0, starts))
+    }
+
+    @Test
+    fun `plucking untouched strings in sequence does not register a turn`() {
+        for (id in listOf("guitar-6-standard-e-flat", "guitar-6-drop-d", "guitar-6-standard-c-sharp")) {
+            val starts = preset(id).notesLowToHigh
+            for (offset in listOf(-0.2, 0.0, 0.2)) {
+                val tracker = RetuneTracker(starts, standard.notesLowToHigh)
+                starts.forEachIndexed { index, note ->
+                    tracker.startNewPluck()
+                    assertEquals(RetuneMatch(index, StringMatch.KNOWN), tracker.update(note.value + offset, starts))
+                    assertTrue(tracker.unresolvedPegs.isEmpty())
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `an interrupted pluck away from both starting pitches still needs a check`() {
+        val starts = preset("guitar-6-standard-c-sharp").notesLowToHigh
+        val tracker = RetuneTracker(starts, standard.notesLowToHigh)
+        for (pitch in listOf(52.0, 64.0)) {
+            tracker.update(pitch, starts)
+            tracker.startNewPluck()
+        }
+        assertEquals(StringMatch.AMBIGUOUS, tracker.update(57.0, starts).match)
+        assertEquals(setOf(3), tracker.unresolvedPegs)
     }
 
     private fun checkOvershoot(end: Int) {

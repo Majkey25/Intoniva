@@ -76,7 +76,8 @@ internal class RetuneTracker(starts: List<MidiNote>, private val targets: List<M
             if (distance(held) <= limit) return follow(held, pitch, distance(held))
             // A continuous peg turn can overshoot into another string's range.
             if (onPath) {
-                overshoots[held] = pitch - targets[held].value
+                // Without a pause the sound is ambiguous, but a finished peg needs no new check.
+                if (starts[held] != targets[held]) overshoots[held] = pitch - targets[held].value
                 return RetuneMatch(null, StringMatch.AMBIGUOUS)
             }
         }
@@ -94,6 +95,9 @@ internal class RetuneTracker(starts: List<MidiNote>, private val targets: List<M
         // Confirmed pegs have no movement left and must not block their neighbors.
         for (peg in targets.indices) {
             if (!heardOnPath[peg] || starts[peg] == targets[peg] || targets[best] == targets[peg]) continue
+            // Plucking a row of untouched strings is not evidence that a peg crossed its target.
+            val atStart = abs(lastHeard[peg] - starts[peg].value) <= TOLERANCE_SEMITONES
+            if (atStart && abs(pitch - starts[best].value) <= TOLERANCE_SEMITONES) continue
             val goal = targets[peg].value
             val delta = pitch - goal
             if (delta * (goal - starts[peg].value) > 0 &&
