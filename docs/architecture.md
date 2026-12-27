@@ -66,6 +66,15 @@ rhythm summary opens a separate quick-control sheet.
 100 validated custom tunings. The manifest intentionally has no Internet
 permission.
 
+After a tuning change, the tuner follows each string from its last known note to
+its new one. Those notes and the checked strings are saved with the tuning. The
+tuner stops trusting them after one day without progress. It also has no
+reliable notes when the record is damaged, when the strings could not reach the
+new tuning, or when an unusual tuning follows an update or another instrument.
+Auto then shows the note that sounds but no direction. The player taps the
+string or confirms all strings with one answer. A finished tuning restarts
+without a question.
+
 Task 12 acceptance on the dedicated API 35 emulator measured an 8.67 ms p95 for
 500 pre-generated tuner frames against the 42.7 ms hop budget, with no backlog.
 The real metronome player ran for five minutes at 137 BPM with zero reported

@@ -1,0 +1,1 @@
+Při změně ladění ladička sleduje výchozí tón každé struny. Pokud mohou stejný tón vydat dvě struny, může vás požádat o výběr. Při pochybnostech zvolte strunu ručně.

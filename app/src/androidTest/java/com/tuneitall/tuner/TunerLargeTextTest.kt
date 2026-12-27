@@ -29,6 +29,7 @@ import com.tuneitall.tuner.model.MidiNote
 import com.tuneitall.tuner.model.ReferencePitch
 import com.tuneitall.tuner.model.TuningCatalog
 import com.tuneitall.tuner.storage.NoteNotation
+import com.tuneitall.tuner.tuner.StringMatch
 import com.tuneitall.tuner.tuner.TunerMode
 import com.tuneitall.tuner.tuner.TunerReading
 import com.tuneitall.tuner.ui.TunerScreen
@@ -91,7 +92,7 @@ class TunerLargeTextTest {
                 state().copy(
                     headstockLayout = layout,
                     checkedStrings = setOf(0),
-                    reading = TunerReading(note, note, 81.9, -11.0, false),
+                    reading = TunerReading(note, note, 81.9, -11.0, false, StringMatch.KNOWN),
                     listening = true,
                 ),
                 ThemeFont.SYSTEM,
