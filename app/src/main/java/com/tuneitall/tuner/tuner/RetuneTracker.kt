@@ -47,6 +47,7 @@ internal class RetuneTracker(starts: List<MidiNote>, private val targets: List<M
     private var current: Int? = null
     private var previousPeg: Int? = null
     private var onPath = false
+    private var overshooting = false
     private var lastPitch: Double? = null
 
     /** [starts] can change between calls, because a confirmed string starts at its target. */
@@ -57,14 +58,17 @@ internal class RetuneTracker(starts: List<MidiNote>, private val targets: List<M
         // A tuning peg cannot move this fast. Another string was plucked.
         if (lastPitch?.let { abs(pitch - it) > PLUCK_JUMP_SEMITONES } == true) current = null
         lastPitch = pitch
+        overshooting = false
 
         fun distance(string: Int): Double = pathDistance(starts[string], targets[string], pitch)
         val limit = targets.indices.minOf { distance(it) } + TOLERANCE_SEMITONES
         current?.let { held ->
             if (distance(held) <= limit) return follow(held, pitch, distance(held))
             // A continuous peg turn can overshoot into another string's range.
-            // Keep the original identity until a new pluck or a return to its path.
-            if (onPath) return RetuneMatch(null, StringMatch.AMBIGUOUS)
+            if (onPath) {
+                overshooting = true
+                return RetuneMatch(null, StringMatch.AMBIGUOUS)
+            }
         }
 
         fun closeness(string: Int): Double = minOf(
@@ -97,6 +101,9 @@ internal class RetuneTracker(starts: List<MidiNote>, private val targets: List<M
     }
 
     fun startNewPluck() {
+        // Silence alone cannot resolve a continuous overshoot. Keep tracking the turn
+        // until the pitch returns to its path or jumps to a distinct string.
+        if (overshooting) return
         current = null
         lastPitch = null
     }

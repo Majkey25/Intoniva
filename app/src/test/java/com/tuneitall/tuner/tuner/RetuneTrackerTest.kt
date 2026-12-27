@@ -87,16 +87,20 @@ class RetuneTrackerTest {
 
     @Test
     fun `pausing after an overshoot does not turn the same pitch into a tightening prompt`() {
+        for (tenth in listOf(560, 566, 570, 580)) checkOvershoot(tenth)
+    }
+
+    private fun checkOvershoot(end: Int) {
         val starts = preset("guitar-6-standard-c-sharp").notesLowToHigh
         var now = 0L
         val engine = TunerEngine { now }
-        for (tenth in 520..560) {
+        for (tenth in 520..end) {
             hear(engine, tenth / 10.0, standard, starts)
             now += 20
         }
         now += 300
         repeat(3) {
-            val repeated = hear(engine, 56.0, standard, starts)
+            val repeated = hear(engine, end / 10.0, standard, starts)
             assertEquals(StringMatch.AMBIGUOUS, repeated.match)
             assertFalse(repeated.inTune)
             now += 20
@@ -104,6 +108,17 @@ class RetuneTrackerTest {
         assertEquals(MidiNote(55), hear(engine, 55.0, standard, starts).target)
         now += 300
         assertEquals(MidiNote(64), hear(engine, 64.0, standard, starts).target)
+    }
+
+    @Test
+    fun `another string remains available after pausing beyond the intended note`() {
+        val starts = preset("guitar-6-standard-c-sharp").notesLowToHigh
+        val tracker = RetuneTracker(starts, standard.notesLowToHigh)
+        for (tenth in 520..570) tracker.update(tenth / 10.0, starts)
+        tracker.startNewPluck()
+        assertEquals(StringMatch.AMBIGUOUS, tracker.update(57.0, starts).match)
+        tracker.startNewPluck()
+        assertEquals(5, tracker.update(64.0, starts).string)
     }
 
     @Test
