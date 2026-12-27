@@ -129,6 +129,7 @@ class RetuneGuidanceTest {
         compose.onNodeWithTag("detected_note").assertContentDescriptionEquals("G3")
         compose.onNodeWithTag("strings_question").assertDoesNotExist()
         assertNoTargetShown("G3")
+        compose.onNodeWithTag("string_hint").assertDoesNotExist()
         capture("retune_choose_string")
         compose.onNodeWithContentDescription(string(3, "D♯3")).performScrollTo().performClick()
         compose.runOnIdle { assertEquals(3, tapped) }

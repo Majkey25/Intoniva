@@ -328,6 +328,7 @@ private fun TunerStrings(
             total = notes.size,
             hint = when {
                 heard != null -> stringResource(R.string.guide_heard, formatNote(heard, state.notation))
+                guidance.cue == TunerCue.CHOOSE_STRING && state.reading != null -> null
                 guidance.cue == TunerCue.CHOOSE_STRING -> stringResource(R.string.no_pitch_detected)
                 next != null -> stringResource(
                     R.string.next_string, instrumentStringNumber(next, notes.size), formatNote(notes[next], state.notation),
@@ -356,7 +357,7 @@ private val TunerUiState.stringConfirmed: Boolean
     get() = tuningConfirmed && reading?.inTune == true
 
 @Composable
-private fun StringProgress(count: Int, total: Int, hint: String, onReset: () -> Unit) {
+private fun StringProgress(count: Int, total: Int, hint: String?, onReset: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -375,7 +376,7 @@ private fun StringProgress(count: Int, total: Int, hint: String, onReset: () -> 
                     Box(Modifier.weight(1f).heightIn(min = 4.dp).background(fill, RoundedCornerShape(2.dp)))
                 }
             }
-            Text(
+            if (hint != null) Text(
                 text = hint,
                 color = MaterialTheme.colorScheme.onBackground,
                 style = MaterialTheme.typography.bodySmall,

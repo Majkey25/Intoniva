@@ -45,6 +45,7 @@ internal fun pathDistance(start: MidiNote, target: MidiNote, pitch: Double): Dou
 internal class RetuneTracker(starts: List<MidiNote>, private val targets: List<MidiNote>) {
     private val lastHeard = DoubleArray(starts.size) { starts[it].value.toDouble() }
     private var current: Int? = null
+    private var previousPeg: Int? = null
     private var onPath = false
     private var lastPitch: Double? = null
 
@@ -75,6 +76,18 @@ internal class RetuneTracker(starts: List<MidiNote>, private val targets: List<M
         val best = candidates.minBy { closeness(it) }
         val tied = candidates.filter { closeness(it) <= closeness(best) + TOLERANCE_SEMITONES }
         onPath = false
+        // A pause resets the needle, but the same string may still be just past its target.
+        // Do not turn that overshoot into advice to tighten the adjacent string.
+        previousPeg?.let { previous ->
+            val goal = targets[previous].value
+            if (targets[best] != targets[previous] &&
+                abs(lastHeard[previous] - goal) <= PLUCK_JUMP_SEMITONES &&
+                abs(pitch - goal) <= PLUCK_JUMP_SEMITONES
+            ) {
+                current = null
+                return RetuneMatch(null, StringMatch.AMBIGUOUS)
+            }
+        }
         if (tied.all { targets[it] == targets[best] }) return follow(best, pitch, distance(best))
 
         current = null
@@ -92,6 +105,7 @@ internal class RetuneTracker(starts: List<MidiNote>, private val targets: List<M
         current = string
         if (distance <= TOLERANCE_SEMITONES) {
             onPath = true
+            previousPeg = string
             lastHeard[string] = pitch
         }
         return RetuneMatch(string, if (onPath) StringMatch.KNOWN else StringMatch.NEAREST)
