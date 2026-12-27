@@ -153,6 +153,36 @@ class RetuneTrackerTest {
         assertTrue(tracker.unresolvedPegs.isEmpty())
     }
 
+    @Test
+    fun `a silent crossing stays uncertain when another string interrupts a partial turn`() {
+        val starts = preset("guitar-6-standard-c-sharp").notesLowToHigh
+        for (end in listOf(520, 534)) {
+            for (returnPitch in listOf(56.0, 57.0)) {
+                val tracker = RetuneTracker(starts, standard.notesLowToHigh)
+                for (step in 520..end) tracker.update(step / 10.0, starts)
+                tracker.startNewPluck()
+                assertEquals(5, tracker.update(64.0, starts).string)
+                tracker.startNewPluck()
+                assertEquals(StringMatch.AMBIGUOUS, tracker.update(returnPitch, starts).match)
+                assertEquals(setOf(3), tracker.unresolvedPegs)
+            }
+        }
+    }
+
+    @Test
+    fun `a confirmed G does not block the neighboring B even one semitone away`() {
+        val starts = preset("guitar-6-standard-c-sharp").notesLowToHigh.toMutableList()
+        val targets = standard.notesLowToHigh
+        val tracker = RetuneTracker(starts, targets)
+        for (step in 520..550) tracker.update(step / 10.0, starts)
+        starts[3] = targets[3]
+        tracker.startNewPluck()
+        for (step in 560..590) {
+            assertEquals(RetuneMatch(4, StringMatch.KNOWN), tracker.update(step / 10.0, starts))
+            assertTrue(tracker.unresolvedPegs.isEmpty())
+        }
+    }
+
     private fun checkOvershoot(end: Int) {
         val starts = preset("guitar-6-standard-c-sharp").notesLowToHigh
         var now = 0L

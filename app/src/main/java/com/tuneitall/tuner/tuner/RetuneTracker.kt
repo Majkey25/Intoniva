@@ -45,7 +45,7 @@ internal fun pathDistance(start: MidiNote, target: MidiNote, pitch: Double): Dou
 internal class RetuneTracker(starts: List<MidiNote>, private val targets: List<MidiNote>) {
     private val lastHeard = DoubleArray(starts.size) { starts[it].value.toDouble() }
     private var current: Int? = null
-    private var previousPeg: Int? = null
+    private val heardOnPath = BooleanArray(starts.size)
     private var onPath = false
     private var lastPitch: Double? = null
 
@@ -90,18 +90,16 @@ internal class RetuneTracker(starts: List<MidiNote>, private val targets: List<M
         val best = candidates.minBy { closeness(it) }
         val tied = candidates.filter { closeness(it) <= closeness(best) + TOLERANCE_SEMITONES }
         onPath = false
-        // A pause resets the needle, but the same string may still be just past its target.
-        // Do not turn that overshoot into advice to tighten the adjacent string.
-        previousPeg?.let { previous ->
-            val goal = targets[previous].value
+        // A silent turn can cross the target even if a different string sounded in between.
+        // Confirmed pegs have no movement left and must not block their neighbors.
+        for (peg in targets.indices) {
+            if (!heardOnPath[peg] || starts[peg] == targets[peg] || targets[best] == targets[peg]) continue
+            val goal = targets[peg].value
             val delta = pitch - goal
-            val start = starts[previous].value
-            val nearGoal = abs(lastHeard[previous] - goal) <= PLUCK_JUMP_SEMITONES
-            val moved = abs(lastHeard[previous] - start) > TOLERANCE_SEMITONES
-            // A confirmed string starts at its goal. Its neighbor must remain available.
-            val crossed = moved && delta * (goal - start) > 0 && abs(delta) <= MAX_RETUNE_SEMITONES
-            if (targets[best] != targets[previous] && (crossed || nearGoal && abs(delta) <= PLUCK_JUMP_SEMITONES)) {
-                overshoots[previous] = delta
+            if (delta * (goal - starts[peg].value) > 0 &&
+                abs(delta) > TOLERANCE_SEMITONES && abs(delta) <= MAX_RETUNE_SEMITONES
+            ) {
+                overshoots[peg] = delta
                 current = null
                 return RetuneMatch(null, StringMatch.AMBIGUOUS)
             }
@@ -124,7 +122,7 @@ internal class RetuneTracker(starts: List<MidiNote>, private val targets: List<M
         if (distance <= TOLERANCE_SEMITONES) {
             overshoots.remove(string)
             onPath = true
-            previousPeg = string
+            heardOnPath[string] = true
             lastHeard[string] = pitch
         }
         return RetuneMatch(string, if (onPath) StringMatch.KNOWN else StringMatch.NEAREST)
