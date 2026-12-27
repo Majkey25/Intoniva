@@ -115,6 +115,8 @@ fun TunerScreen(
         val roomy = maxWidth >= WIDE_LAYOUT_WIDTH * textScale
         val wide = roomy && maxWidth > maxHeight
         val chromatic = state.mode == TunerMode.CHROMATIC
+        // Make room for the bottom two pegs before asking the player to scroll.
+        val short = !roomy && !chromatic && maxHeight < 700.dp
         val zoom = if (roomy) paneZoom(maxWidth, maxHeight, wide, state.headstockLayout, textScale) else 1f
         // Pass only what each part shows, so a new pitch reading skips everything else.
         val topBar: @Composable () -> Unit = {
@@ -130,6 +132,7 @@ fun TunerScreen(
         val readout: @Composable () -> Unit = {
             TunerReadout(
                 state = state,
+                short = short,
                 onConfirmStrings = onConfirmStrings,
                 onRequestMicrophonePermission = onRequestMicrophonePermission,
                 onRetryAudio = onRetryAudio,
@@ -143,11 +146,11 @@ fun TunerScreen(
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(if (short) 2.dp else 6.dp),
                 modifier = Modifier
                     .widthIn(max = (if (wide) WIDE_CONTENT_MAX_WIDTH else COLUMN_MAX_WIDTH) * zoom)
                     .fillMaxWidth()
-                    .padding(horizontal = SCREEN_PADDING, vertical = 8.dp),
+                    .padding(horizontal = SCREEN_PADDING, vertical = if (short) 4.dp else 8.dp),
             ) {
                 if (wide) {
                     Row(
@@ -208,6 +211,7 @@ private fun paneZoom(
 @Composable
 private fun TunerReadout(
     state: TunerUiState,
+    short: Boolean,
     onConfirmStrings: (atStartNotes: Boolean) -> Unit,
     onRequestMicrophonePermission: () -> Unit,
     onRetryAudio: () -> Unit,
@@ -216,7 +220,7 @@ private fun TunerReadout(
     val guidance = state.guidance()
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(if (short) 2.dp else 6.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         TunerStatusRow(state)
@@ -225,6 +229,7 @@ private fun TunerReadout(
             note = state.shownNote(guidance),
             notation = state.notation,
             confirmed = state.stringConfirmed,
+            short = short,
         )
 
         GuidanceLabel(guidance, state)
@@ -519,7 +524,12 @@ private fun DetectedNote(
     note: MidiNote?,
     notation: NoteNotation,
     confirmed: Boolean,
+    short: Boolean,
 ) {
+    val noteStyle = MaterialTheme.typography.displayLarge.copy(
+        fontSize = if (short) 54.sp else 82.sp,
+        lineHeight = if (short) 60.sp else 88.sp,
+    )
     val parts = note?.let { noteParts(it, notation) }
     val color = MaterialTheme.colorScheme.onBackground
     val confirmationColor = inTuneColor()
@@ -552,7 +562,7 @@ private fun DetectedNote(
         if (parts == null) {
             Text(
                 text = "—",
-                style = MaterialTheme.typography.displayLarge.copy(fontSize = 82.sp, lineHeight = 88.sp),
+                style = noteStyle,
                 fontWeight = FontWeight.SemiBold,
                 color = color,
             )
@@ -562,7 +572,7 @@ private fun DetectedNote(
                     Text(
                         text = parts.letter,
                         textAlign = TextAlign.End,
-                        style = MaterialTheme.typography.displayLarge.copy(fontSize = 82.sp, lineHeight = 88.sp),
+                        style = noteStyle,
                         fontWeight = FontWeight.SemiBold,
                         color = color,
                         modifier = Modifier

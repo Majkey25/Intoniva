@@ -349,7 +349,7 @@ class RetuneGuidanceTest {
     }
 
     @Test
-    fun compactScreensKeepTheInstructionVisibleAndEveryStringReachable() {
+    fun compactScreensShowTheInstructionAndEveryStringWithoutScrolling() {
         val known = hear(retuneFromStandardTo("guitar-6-standard-c-sharp"), G3_HERTZ)
         val unsure = hear(known.copy(unconfirmedStrings = known.tuning.notesLowToHigh.indices.toSet()), G3_HERTZ)
         var size by mutableStateOf(DpSize(360.dp, 640.dp))
@@ -365,7 +365,7 @@ class RetuneGuidanceTest {
                 capture("retune_compact_${name}_$answer", compose.onNodeWithTag("screen"))
                 known.tuning.notesLowToHigh.forEachIndexed { index, note ->
                     val peg = compose.onNodeWithContentDescription(string(6 - index, formatNote(note, NoteNotation.SHARPS)))
-                    assertNotClipped("$name string ${6 - index}", peg.performScrollTo())
+                    assertNotClipped("$name $answer string ${6 - index}", peg)
                 }
             }
         }
