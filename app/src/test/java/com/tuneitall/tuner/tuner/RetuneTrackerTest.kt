@@ -70,6 +70,277 @@ class RetuneTrackerTest {
     }
 
     @Test
+    fun `a silent turn after a tie cannot send the player further past the target`() {
+        val starts = standard.notesLowToHigh
+        for (gap in listOf(20L, 300L)) {
+            var now = 0L
+            val engine = TunerEngine { now }
+            // Either string 3 moving down from G3 or string 2 arriving at F sharp 3.
+            assertEquals(StringMatch.AMBIGUOUS, hear(engine, 54.4, lowB, starts).match)
+            now += gap
+            // Below the D3 target, a guess of string 4 would tell the player to go even lower.
+            repeat(3) {
+                val reading = hear(engine, 49.4, lowB, starts)
+                assertEquals(StringMatch.AMBIGUOUS, reading.match)
+                assertFalse(reading.inTune)
+                assertTrue(engine.unresolvedPegs.isEmpty())
+                now += 20
+            }
+        }
+    }
+
+    @Test
+    fun `plucking the same open note twice still allows a continuous turn to reach the goal`() {
+        val starts = standard.notesLowToHigh
+        for (start in listOf(40, 50)) {
+            var now = 0L
+            val engine = TunerEngine { now }
+            val first = if (start == 40) 40.0 else 54.4
+            assertEquals(StringMatch.AMBIGUOUS, hear(engine, first, lowB, starts).match)
+            now += 300
+            val goal = start - 5
+            for (step in start * 10 downTo goal * 10) {
+                val reading = hear(engine, step / 10.0, lowB, starts)
+                if (step <= start * 10 - 10) {
+                    assertEquals(StringMatch.KNOWN, reading.match)
+                    assertEquals(MidiNote(goal), reading.target)
+                }
+                now += 20
+            }
+            val beyond = hear(engine, goal - 0.6, lowB, starts)
+            if (start == 40) {
+                // There is no lower neighbor. Keep guiding the lowest string back up to B1.
+                assertEquals(StringMatch.KNOWN, beyond.match)
+                assertEquals(MidiNote(35), beyond.target)
+                assertTrue(beyond.cents < 0)
+            } else {
+                assertEquals(StringMatch.AMBIGUOUS, beyond.match)
+                assertEquals(setOf(2), engine.unresolvedPegs)
+            }
+        }
+    }
+
+    @Test
+    fun `a repeated open string can reach its target for every supported retuning`() {
+        for (from in TuningCatalog.presets) {
+            for (to in TuningCatalog.presets) {
+                val starts = retuneStarts(from, from.notesLowToHigh, to) ?: continue
+                val targets = to.notesLowToHigh
+                for (i in starts.indices) {
+                    if (starts[i] == targets[i]) continue
+                    val tracker = RetuneTracker(starts, targets)
+                    val start = starts[i].value * 10
+                    val goal = targets[i].value * 10
+                    tracker.update(start / 10.0, starts)
+                    tracker.startNewPluck()
+                    val path = if (goal > start) start..goal else start downTo goal
+                    for (step in path) {
+                        val match = tracker.update(step / 10.0, starts)
+                        if (step == goal || match.string != null) {
+                            assertEquals(targets[i], match.string?.let { targets[it] }, "${from.id} to ${to.id}, string $i at $step")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a continuous turn through a tied target cannot point further past it`() {
+        fun checkTurn(from: TuningPreset, to: TuningPreset, tenths: IntProgression) {
+            val starts = from.notesLowToHigh
+            val tracker = RetuneTracker(starts, to.notesLowToHigh)
+            for (step in tenths) {
+                val match = tracker.update(step / 10.0, starts)
+                assertEquals(StringMatch.AMBIGUOUS, match.match, "pitch ${step / 10.0}")
+                assertNull(match.string)
+            }
+        }
+
+        checkTurn(lowB, standard, 548..556)
+        checkTurn(standard, lowB, 542 downTo 534)
+    }
+
+    @Test
+    fun `a second tied pluck cannot point further past a possible target`() {
+        val starts = standard.notesLowToHigh
+        for ((first, start, end) in listOf(
+            Triple(54.4, 540, 534),
+            Triple(54.4, 498, 490),
+            Triple(59.0, 544, 534),
+        )) {
+            val tracker = RetuneTracker(starts, lowB.notesLowToHigh)
+            assertEquals(StringMatch.AMBIGUOUS, tracker.update(first, starts).match)
+            tracker.startNewPluck()
+            for (step in start downTo end) {
+                assertEquals(StringMatch.AMBIGUOUS, tracker.update(step / 10.0, starts).match)
+            }
+        }
+    }
+
+    @Test
+    fun `a silent partial turn must not confirm the neighboring string`() {
+        val starts = standard.notesLowToHigh
+        for (previous in listOf(55.0, 54.6, 45.0, null)) {
+            val tracker = RetuneTracker(starts, lowB.notesLowToHigh)
+            if (previous != null) {
+                tracker.update(previous, starts)
+                tracker.startNewPluck()
+            }
+            repeat(5) { assertEquals(StringMatch.AMBIGUOUS, tracker.update(53.98, starts).match) }
+        }
+    }
+
+    @Test
+    fun `a pluck halfway through a known turn does not flag an untouched neighbor`() {
+        val starts = standard.notesLowToHigh
+        val tracker = RetuneTracker(starts, preset("guitar-6-standard-d").notesLowToHigh)
+        tracker.update(45.0, starts)
+        tracker.startNewPluck()
+        for (step in 400 downTo 390) tracker.update(step / 10.0, starts)
+        tracker.startNewPluck()
+        assertEquals(RetuneMatch(0, StringMatch.KNOWN), tracker.update(39.0, starts))
+        assertTrue(tracker.unresolvedPegs.isEmpty())
+    }
+
+    @Test
+    fun `a note heard before another string cannot clear a possible overshoot`() {
+        fun checkTurn(from: TuningPreset, to: TuningPreset, first: Double, other: Double, last: Double) {
+            val starts = from.notesLowToHigh
+            val tracker = RetuneTracker(starts, to.notesLowToHigh)
+            assertEquals(StringMatch.KNOWN, tracker.update(first, starts).match)
+            tracker.startNewPluck()
+            assertEquals(StringMatch.KNOWN, tracker.update(other, starts).match)
+            tracker.startNewPluck()
+            assertEquals(StringMatch.AMBIGUOUS, tracker.update(last, starts).match)
+        }
+        checkTurn(standard, preset("guitar-6-standard-d"), 54.4, 59.0, 54.0)
+        checkTurn(lowC, standard, 55.6, 51.0, 55.9)
+    }
+
+    @Test
+    fun `a silent turn can land on the open note of a neighboring string`() {
+        val starts = standard.notesLowToHigh
+        for (next in listOf(55.5, 55.2, 55.0)) {
+            val tracker = RetuneTracker(starts, lowB.notesLowToHigh)
+            assertEquals(4, tracker.update(57.5, starts).string)
+            tracker.startNewPluck()
+            repeat(3) { assertEquals(StringMatch.AMBIGUOUS, tracker.update(next, starts).match) }
+        }
+    }
+
+    @Test
+    fun `a later tie cannot hide an overshoot of a string heard moving`() {
+        val starts = standard.notesLowToHigh
+        val tracker = RetuneTracker(starts, lowB.notesLowToHigh)
+        assertEquals(3, tracker.update(51.0, starts).string)
+        tracker.startNewPluck()
+        assertEquals(StringMatch.AMBIGUOUS, tracker.update(50.0, starts).match)
+        tracker.startNewPluck()
+        assertEquals(StringMatch.AMBIGUOUS, tracker.update(49.4, starts).match)
+        assertEquals(setOf(3), tracker.unresolvedPegs)
+    }
+
+    @Test
+    fun `a turn that started beyond a tied target cannot silently switch to a third string`() {
+        val starts = standard.notesLowToHigh
+        val tracker = RetuneTracker(starts, lowB.notesLowToHigh)
+        tracker.update(54.4, starts)
+        tracker.startNewPluck()
+        for (step in 494 downTo 444) {
+            assertEquals(StringMatch.AMBIGUOUS, tracker.update(step / 10.0, starts).match)
+        }
+        assertEquals(setOf(2), tracker.unresolvedPegs)
+        tracker.startNewPluck()
+        assertEquals(StringMatch.AMBIGUOUS, tracker.update(44.4, starts).match)
+    }
+
+    @Test
+    fun `a second pause while waiting for the string cannot introduce a wrong direction`() {
+        val starts = standard.notesLowToHigh
+        for (repeatLast in listOf(false, true)) {
+            var now = 0L
+            val engine = TunerEngine { now }
+            hear(engine, 54.4, lowB, starts)
+            now += 300
+            for (step in 494 downTo 451) {
+                assertEquals(StringMatch.AMBIGUOUS, hear(engine, step / 10.0, lowB, starts).match)
+                now += 20
+            }
+            now += 300
+            if (repeatLast) {
+                hear(engine, 45.1, lowB, starts)
+                now += 20
+            }
+            assertEquals(StringMatch.AMBIGUOUS, hear(engine, 44.4, lowB, starts).match)
+            assertEquals(setOf(2), engine.unresolvedPegs)
+        }
+    }
+
+    @Test
+    fun `plucking again halfway through a known turn keeps its target`() {
+        val starts = standard.notesLowToHigh
+        val tracker = RetuneTracker(starts, lowB.notesLowToHigh)
+        tracker.update(40.0, starts)
+        tracker.startNewPluck()
+        for (step in 400 downTo 380) tracker.update(step / 10.0, starts)
+        tracker.startNewPluck()
+        for (step in 380 downTo 350) {
+            assertEquals(RetuneMatch(0, StringMatch.KNOWN), tracker.update(step / 10.0, starts))
+        }
+    }
+
+    @Test
+    fun `a G string near the B string target cannot confirm B after another pluck`() {
+        val starts = standard.notesLowToHigh
+        for (pitch in listOf(53.9, 53.98, 53.99)) {
+            val tracker = RetuneTracker(starts, lowB.notesLowToHigh)
+            tracker.update(59.0, starts)
+            tracker.startNewPluck()
+            for (step in 550 downTo 540) tracker.update(step / 10.0, starts)
+            tracker.update(pitch, starts)
+            tracker.startNewPluck()
+            val reading = tracker.update(pitch, starts)
+            assertTrue(reading.string == null || reading.string == 3)
+        }
+    }
+
+    @Test
+    fun `a new pluck can resolve without forgetting a different possible turn`() {
+        val starts = standard.notesLowToHigh
+        for (sequence in listOf(
+            listOf(50.0, 41.0, 39.0),
+            listOf(45.0, 50.0, 39.4),
+            listOf(54.4, 59.0, 48.9),
+            listOf(54.4, 50.0, 45.0, 49.4),
+        )) {
+            val tracker = RetuneTracker(starts, lowB.notesLowToHigh)
+            for (pitch in sequence.dropLast(1)) {
+                tracker.update(pitch, starts)
+                tracker.startNewPluck()
+            }
+            assertEquals(StringMatch.AMBIGUOUS, tracker.update(sequence.last(), starts).match, sequence.toString())
+        }
+    }
+
+    @Test
+    fun `one other open string does not block a continuous turn from the next open note`() {
+        val starts = standard.notesLowToHigh
+        for ((other, open, goal) in listOf(Triple(50, 40, 35), Triple(59, 50, 45), Triple(59, 55, 50))) {
+            val tracker = RetuneTracker(starts, lowB.notesLowToHigh)
+            tracker.update(other.toDouble(), starts)
+            tracker.startNewPluck()
+            for (step in open * 10 downTo goal * 10) {
+                val match = tracker.update(step / 10.0, starts)
+                // The B string can also sound at F sharp 3 (54) while the G string moves down.
+                val neighbor = if (open == 55) 54 else open
+                if (step < neighbor * 10 - 5) assertEquals(StringMatch.KNOWN, match.match)
+                match.string?.let { assertEquals(MidiNote(goal), lowB.notesLowToHigh[it]) }
+            }
+        }
+    }
+
+    @Test
     fun `overshooting a continuous turn does not start tightening the next string`() {
         val starts = preset("guitar-6-standard-c-sharp").notesLowToHigh
         val tracker = RetuneTracker(starts, standard.notesLowToHigh)
