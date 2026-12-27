@@ -1855,17 +1855,19 @@ class TuneItAllFlowTest {
         val note = MidiNote(40)
         composeRule.setContent {
             TuneItAllTheme {
-                TunerScreen(
-                    state = state().copy(
-                        reading = TunerReading(note, note, 82.41, 2.0, inTune = false),
-                    ),
-                    onModeSelected = {},
-                    onStringSelected = {},
-                    onToggleFavorite = {},
-                    onOpenLibrary = {},
-                    onOpenSettings = {},
-                    onOpenApplicationSettings = {},
-                )
+                Box(Modifier.requiredSize(width = 360.dp, height = 720.dp)) {
+                    TunerScreen(
+                        state = state().copy(
+                            reading = TunerReading(note, note, 82.41, 2.0, inTune = false),
+                        ),
+                        onModeSelected = {},
+                        onStringSelected = {},
+                        onToggleFavorite = {},
+                        onOpenLibrary = {},
+                        onOpenSettings = {},
+                        onOpenApplicationSettings = {},
+                    )
+                }
             }
         }
 
@@ -1883,10 +1885,10 @@ class TuneItAllFlowTest {
         val ruler = composeRule.onNodeWithTag("cents_ruler").fetchSemanticsNode().boundsInRoot
         val headstock = composeRule.onNodeWithTag("headstock").fetchSemanticsNode().boundsInRoot
 
-        assertTrue(frequency.right <= direction.left)
-        assertTrue(direction.right <= reference.left)
+        assertTrue(frequency.right <= reference.left)
         assertTrue(frequency.top < noteBounds.top)
-        assertTrue(noteBounds.bottom <= cents.top)
+        assertTrue(noteBounds.bottom <= direction.top)
+        assertTrue(direction.bottom <= cents.top)
         assertTrue(cents.bottom <= ruler.top)
         assertTrue(ruler.bottom <= headstock.top)
     }
@@ -1953,7 +1955,7 @@ class TuneItAllFlowTest {
             }
         }
 
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val headstock = composeRule.onNodeWithTag("headstock").fetchSemanticsNode().boundsInRoot
         val strings = listOf("E2", "A2", "D3", "G3", "B3", "E4").mapIndexed { index, note ->
             composeRule.onNodeWithContentDescription("String ${6 - index} $note")
                 .fetchSemanticsNode().boundsInRoot
@@ -1963,8 +1965,8 @@ class TuneItAllFlowTest {
             assertTrue(bounds.width / context.resources.displayMetrics.density >= 48f)
             assertTrue(bounds.height / context.resources.displayMetrics.density >= 48f)
         }
-        strings.take(3).forEach { assertTrue(it.center.x < root.center.x) }
-        strings.takeLast(3).forEach { assertTrue(it.center.x > root.center.x) }
+        strings.take(3).forEach { assertTrue(it.center.x < headstock.center.x) }
+        strings.takeLast(3).forEach { assertTrue(it.center.x > headstock.center.x) }
         assertTrue(strings[2].top < strings[1].top)
         assertTrue(strings[1].top < strings[0].top)
         assertTrue(strings[3].top < strings[4].top)
@@ -2200,15 +2202,17 @@ class TuneItAllFlowTest {
     fun settingsActionIsAboveTheModeSelector() {
         composeRule.setContent {
             TuneItAllTheme {
-                TunerScreen(
-                    state = state(),
-                    onModeSelected = {},
-                    onStringSelected = {},
-                    onToggleFavorite = {},
-                    onOpenLibrary = {},
-                    onOpenSettings = {},
-                    onOpenApplicationSettings = {},
-                )
+                Box(Modifier.requiredSize(width = 360.dp, height = 720.dp)) {
+                    TunerScreen(
+                        state = state(),
+                        onModeSelected = {},
+                        onStringSelected = {},
+                        onToggleFavorite = {},
+                        onOpenLibrary = {},
+                        onOpenSettings = {},
+                        onOpenApplicationSettings = {},
+                    )
+                }
             }
         }
 

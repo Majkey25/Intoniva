@@ -85,6 +85,7 @@ private fun LiveTunerScreen(
         onModeSelected = viewModel::selectMode,
         onStringSelected = viewModel::selectStringAndPlayReference,
         onResetChecks = viewModel::resetStringChecks,
+        onConfirmStrings = viewModel::confirmStrings,
         onToggleFavorite = { viewModel.toggleFavorite(tuningId) },
         onOpenLibrary = onOpenLibrary,
         onOpenSettings = onOpenSettings,
@@ -254,6 +255,9 @@ fun TuneItAllApp(
                     onBack = { screen = AppScreen.Tuner },
                     customIds = state.customTunings.mapTo(mutableSetOf(), TuningPreset::id),
                     onDeleteCustom = viewModel::deleteCustomTuning,
+                    current = state.tuning,
+                    // A count of the strings to retune would be a guess while any of them is unsure.
+                    knownNotes = if (state.unsureStrings.isEmpty()) state.knownNotes else emptyList(),
                 )
 
                 AppScreen.CustomTuning -> CustomTuningScreen(

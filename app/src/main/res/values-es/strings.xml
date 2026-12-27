@@ -184,11 +184,37 @@
     <string name="guide_up">Sube el tono</string>
     <string name="guide_down">Baja el tono</string>
     <string name="guide_check">Revisa la cuerda</string>
+    <string name="guide_choose">Elige la cuerda que suena</string>
+    <string name="guide_heard">Suena %1$s</string>
+    <string name="guide_play_string">Toca la cuerda %1$d</string>
+    <string name="guide_up_slightly">Sube un poco el tono</string>
+    <string name="guide_down_slightly">Baja un poco el tono</string>
+    <string name="waiting_for_string">Esperando la cuerda</string>
+    <string name="strings_unknown">La aplicación no sabe cómo están afinadas las cuerdas ahora. Confírmalas todas a la vez:</string>
+    <string name="strings_unchanged">Siguen en %1$s</string>
+    <string name="strings_near_tuning">Cerca de %1$s</string>
+    <plurals name="guide_up_semitones">
+        <item quantity="one">Sube %1$d semitono</item>
+        <item quantity="many">Sube %1$d semitonos</item>
+        <item quantity="other">Sube %1$d semitonos</item>
+    </plurals>
+    <plurals name="guide_down_semitones">
+        <item quantity="one">Baja %1$d semitono</item>
+        <item quantity="many">Baja %1$d semitonos</item>
+        <item quantity="other">Baja %1$d semitonos</item>
+    </plurals>
     <string name="guide_hold">Mantén el tono</string>
     <string name="guide_listening">Escuchando</string>
     <string name="guide_paused">Pausa</string>
     <string name="checked_strings">Afinadas %1$d/%2$d</string>
     <string name="reset_string_checks">Reiniciar la afinación</string>
+    <string name="next_string">Siguiente: cuerda %1$d, %2$s</string>
+    <string name="recheck_strings">Tócalas otra vez. La tensión las desafina.</string>
+    <plurals name="strings_to_retune">
+        <item quantity="one">Reafinar %1$d cuerda</item>
+        <item quantity="many">Reafinar %1$d cuerdas</item>
+        <item quantity="other">Reafinar %1$d cuerdas</item>
+    </plurals>
     <string name="tempo_half">Mitad de tempo</string>
     <string name="tempo_double">Doble de tempo</string>
     <string name="guide_reference">Referencia</string>

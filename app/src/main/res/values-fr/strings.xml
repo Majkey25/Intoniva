@@ -184,11 +184,37 @@
     <string name="guide_up">Montez</string>
     <string name="guide_down">Descendez</string>
     <string name="guide_check">Vérifiez la corde</string>
+    <string name="guide_choose">Touchez la corde jouée</string>
+    <string name="guide_heard">Note entendue : %1$s</string>
+    <string name="guide_play_string">Jouez la corde %1$d</string>
+    <string name="guide_up_slightly">Montez légèrement</string>
+    <string name="guide_down_slightly">Descendez légèrement</string>
+    <string name="waiting_for_string">En attente de la corde</string>
+    <string name="strings_unknown">L’application ne connaît pas l’accordage actuel des cordes. Confirmez-les toutes à la fois :</string>
+    <string name="strings_unchanged">Toujours en %1$s</string>
+    <string name="strings_near_tuning">Proches de %1$s</string>
+    <plurals name="guide_up_semitones">
+        <item quantity="one">Montez de %1$d demi-ton</item>
+        <item quantity="many">Montez de %1$d demi-tons</item>
+        <item quantity="other">Montez de %1$d demi-tons</item>
+    </plurals>
+    <plurals name="guide_down_semitones">
+        <item quantity="one">Descendez de %1$d demi-ton</item>
+        <item quantity="many">Descendez de %1$d demi-tons</item>
+        <item quantity="other">Descendez de %1$d demi-tons</item>
+    </plurals>
     <string name="guide_hold">Tenez la note</string>
     <string name="guide_listening">Écoute</string>
     <string name="guide_paused">Pause</string>
     <string name="checked_strings">Accordées %1$d/%2$d</string>
     <string name="reset_string_checks">Recommencer l’accordage</string>
+    <string name="next_string">Ensuite : corde %1$d, %2$s</string>
+    <string name="recheck_strings">Rejouez-les. La tension a pu les désaccorder.</string>
+    <plurals name="strings_to_retune">
+        <item quantity="one">Réaccorder %1$d corde</item>
+        <item quantity="many">Réaccorder %1$d cordes</item>
+        <item quantity="other">Réaccorder %1$d cordes</item>
+    </plurals>
     <string name="tempo_half">Tempo de moitié</string>
     <string name="tempo_double">Tempo double</string>
     <string name="guide_reference">Référence</string>

@@ -36,13 +36,20 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.tuneitall.tuner.R
 import com.tuneitall.tuner.model.Instrument
+import com.tuneitall.tuner.model.MidiNote
 import com.tuneitall.tuner.model.TuningPreset
 import com.tuneitall.tuner.storage.NoteNotation
+import com.tuneitall.tuner.tuner.retuneStarts
 
 @Composable
 fun TuningLibraryScreen(
@@ -55,6 +62,8 @@ fun TuningLibraryScreen(
     onBack: () -> Unit,
     customIds: Set<String> = emptySet(),
     onDeleteCustom: (String) -> Unit = {},
+    current: TuningPreset? = null,
+    knownNotes: List<MidiNote> = current?.notesLowToHigh.orEmpty(),
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var instrument by rememberSaveable { mutableStateOf<Instrument?>(null) }
@@ -182,14 +191,33 @@ fun TuningLibraryScreen(
             }
         } else {
             items(filtered, key = TuningPreset::id) { preset ->
+                val selected = preset.id == current?.id
+                val starts = current?.let { retuneStarts(it, knownNotes, preset) }
+                val changes = starts.orEmpty().indices.filter { starts?.get(it) != preset.notesLowToHigh[it] }
+                val retuneText = if (changes.isEmpty()) null else {
+                    pluralStringResource(R.plurals.strings_to_retune, changes.size, changes.size)
+                }
                 ListItem(
-                    headlineContent = { Text(preset.name) },
+                    headlineContent = { Text(preset.name, fontWeight = if (selected) FontWeight.Bold else null) },
                     supportingContent = {
+                        val changed = SpanStyle(MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                         Text(
-                            "${instrumentName(preset.instrument)} · " +
-                                preset.notesLowToHigh.joinToString("  ") { formatNote(it, notation) },
+                            buildAnnotatedString {
+                                append("${instrumentName(preset.instrument)} · ")
+                                preset.notesLowToHigh.forEachIndexed { index, note ->
+                                    if (index > 0) append("  ")
+                                    if (index in changes) {
+                                        withStyle(changed) { append(formatNote(note, notation)) }
+                                    } else {
+                                        append(formatNote(note, notation))
+                                    }
+                                }
+                            },
                         )
                     },
+                    leadingContent = if (selected) {
+                        { Icon(painterResource(R.drawable.ic_pitch_check), null, Modifier.size(24.dp)) }
+                    } else null,
                     trailingContent = {
                         val favoriteDescription = stringResource(
                             if (preset.id in favoriteIds) {
@@ -216,7 +244,13 @@ fun TuningLibraryScreen(
                             }
                         }
                     },
-                    modifier = Modifier.clickable { onSelect(preset) }.testTag("tuning_item_${preset.id}"),
+                    modifier = Modifier
+                        .clickable { onSelect(preset) }
+                        .semantics {
+                            this.selected = selected
+                            if (retuneText != null) stateDescription = retuneText
+                        }
+                        .testTag("tuning_item_${preset.id}"),
                 )
             }
         }

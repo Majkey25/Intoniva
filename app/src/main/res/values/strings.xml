@@ -182,11 +182,34 @@
     <string name="guide_up">Tune up</string>
     <string name="guide_down">Tune down</string>
     <string name="guide_check">Check string</string>
+    <string name="guide_choose">Tap the string you play</string>
+    <string name="guide_heard">Heard %1$s</string>
+    <string name="guide_play_string">Play string %1$d</string>
+    <string name="guide_up_slightly">Tune up slightly</string>
+    <string name="guide_down_slightly">Tune down slightly</string>
+    <string name="waiting_for_string">Waiting for the string</string>
+    <string name="strings_unknown">The app does not know how your strings are tuned now. Confirm all at once:</string>
+    <string name="strings_unchanged">Still at %1$s</string>
+    <string name="strings_near_tuning">Close to %1$s</string>
+    <plurals name="guide_up_semitones">
+        <item quantity="one">Tune up %1$d semitone</item>
+        <item quantity="other">Tune up %1$d semitones</item>
+    </plurals>
+    <plurals name="guide_down_semitones">
+        <item quantity="one">Tune down %1$d semitone</item>
+        <item quantity="other">Tune down %1$d semitones</item>
+    </plurals>
     <string name="guide_hold">Hold steady</string>
     <string name="guide_listening">Listening</string>
     <string name="guide_paused">Paused</string>
     <string name="checked_strings">Checked %1$d/%2$d</string>
     <string name="reset_string_checks">Reset string checks</string>
+    <string name="next_string">Next: string %1$d, %2$s</string>
+    <string name="recheck_strings">Play them again. New tension shifts pitch.</string>
+    <plurals name="strings_to_retune">
+        <item quantity="one">Retune %1$d string</item>
+        <item quantity="other">Retune %1$d strings</item>
+    </plurals>
     <string name="tempo_half">Half tempo</string>
     <string name="tempo_double">Double tempo</string>
     <string name="guide_reference">Reference</string>

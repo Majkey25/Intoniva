@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -22,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
@@ -30,6 +32,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
@@ -49,6 +52,7 @@ import com.tuneitall.tuner.model.stringCount
 import com.tuneitall.tuner.storage.NoteNotation
 import com.tuneitall.tuner.ui.formatNote
 import com.tuneitall.tuner.ui.instrumentStringNumber
+import kotlin.math.abs
 import kotlin.math.max
 
 @Composable
@@ -61,6 +65,7 @@ fun Headstock(
     onStringSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
     checkedStrings: Set<Int> = emptySet(),
+    moves: List<Int> = emptyList(),
 ) {
     require(notes.size == layout.stringCount) { "Headstock notes must match the layout" }
     require(selectedIndex == null || selectedIndex in notes.indices) { "Selected string must fit the headstock" }
@@ -201,6 +206,7 @@ fun Headstock(
                             pegHeight = pegHeight,
                             compact = inline,
                             checked = leftIndex != null && leftIndex in checkedStrings,
+                            move = leftIndex?.let { moves.getOrNull(it) } ?: 0,
                         )
                         Spacer(modifier = Modifier.width(centerWidth))
                         Peg(
@@ -214,6 +220,7 @@ fun Headstock(
                             pegHeight = pegHeight,
                             compact = inline,
                             checked = rightIndex != null && rightIndex in checkedStrings,
+                            move = rightIndex?.let { moves.getOrNull(it) } ?: 0,
                         )
                     }
                 }
@@ -235,12 +242,19 @@ private fun Peg(
     pegHeight: Dp,
     compact: Boolean,
     checked: Boolean,
+    move: Int,
 ) {
     if (index == null) {
         Spacer(modifier = Modifier.width(pegWidth).height(pegHeight))
         return
     }
-    val checkedDescription = stringResource(R.string.in_tune)
+    val distance = abs(move)
+    val stateText = when {
+        checked -> stringResource(R.string.in_tune)
+        move < 0 -> pluralStringResource(R.plurals.guide_down_semitones, distance, distance)
+        move > 0 -> pluralStringResource(R.plurals.guide_up_semitones, distance, distance)
+        else -> null
+    }
     val selected = index == selectedIndex
     val note = formatNote(notes[index], notation)
     val stringNumber = instrumentStringNumber(index, notes.size)
@@ -275,7 +289,7 @@ private fun Peg(
             .heightIn(min = pegHeight)
             .semantics {
                 this.selected = selected
-                if (checked) stateDescription = checkedDescription
+                if (stateText != null) stateDescription = stateText
                 contentDescription = description
             },
     ) {
@@ -289,9 +303,7 @@ private fun Peg(
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (checked) {
-                    androidx.compose.material3.Icon(
-                        painterResource(R.drawable.ic_pitch_check), null, modifier = Modifier.size(14.dp),
-                    )
+                    Icon(painterResource(R.drawable.ic_pitch_check), null, modifier = Modifier.size(14.dp))
                 }
                 Text(
                     "$stringNumber",
@@ -299,6 +311,19 @@ private fun Peg(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.width(28.dp).testTag("headstock_number_$stringNumber"),
                 )
+                if (!checked && move != 0) {
+                    Icon(
+                        painterResource(R.drawable.ic_pitch_up),
+                        contentDescription = null,
+                        modifier = Modifier.size(12.dp).rotate(if (move < 0) 180f else 0f),
+                    )
+                    Text(
+                        "$distance",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.testTag("headstock_move_$stringNumber"),
+                    )
+                }
             }
         }
     }
@@ -328,6 +353,15 @@ internal fun HeadstockLayout.stringIndicesAtRow(row: Int): Pair<Int?, Int?> {
     return left to right
 }
 
+/** The height of the headstock at the default text size. */
+internal val HeadstockLayout.defaultHeight: Dp
+    get() {
+        val sides = sides()
+        val inline = sides.left == 0 || sides.right == 0
+        val padding = if (this == HeadstockLayout.INLINE_6) 0.dp else HEADSTOCK_TOP_PADDING + HEADSTOCK_BOTTOM_PADDING
+        return (if (inline) INLINE_PEG_ROW_HEIGHT else PEG_ROW_HEIGHT) * max(sides.left, sides.right) + padding
+    }
+
 private fun HeadstockLayout.sides(): HeadstockSides = when (this) {
     HeadstockLayout.INLINE_4 -> HeadstockSides(4, 0)
     HeadstockLayout.SPLIT_2_2 -> HeadstockSides(2, 2)
@@ -343,8 +377,9 @@ private fun HeadstockLayout.sides(): HeadstockSides = when (this) {
     HeadstockLayout.SPLIT_5_4 -> HeadstockSides(5, 4)
 }
 
-private val HEADSTOCK_TOP_PADDING = 18.dp
-private val HEADSTOCK_BOTTOM_PADDING = 14.dp
+// The 3+3 artwork is centered between both, so they have to change together.
+private val HEADSTOCK_TOP_PADDING = 8.dp
+private val HEADSTOCK_BOTTOM_PADDING = 4.dp
 private val PEG_ROW_HEIGHT = 68.dp
 private val PEG_WIDTH = 74.dp
 private val PEG_HEIGHT = 56.dp

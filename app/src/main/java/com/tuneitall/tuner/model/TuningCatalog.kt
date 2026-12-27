@@ -98,6 +98,13 @@ object TuningCatalog {
     private val presetsById: Map<String, TuningPreset> = presets.associateBy(TuningPreset::id)
 
     fun byId(id: String): TuningPreset? = presetsById[id]
+
+    /** True for the usual tuning of an instrument, which comes first in [presets]. */
+    fun isStandard(tuning: TuningPreset): Boolean {
+        val notes = tuning.notesLowToHigh
+        return presets.firstOrNull { it.instrument == tuning.instrument && it.notesLowToHigh.size == notes.size }
+            ?.notesLowToHigh == notes
+    }
 }
 
 internal fun notes(spec: String): List<MidiNote> {

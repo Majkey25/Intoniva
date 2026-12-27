@@ -1,0 +1,135 @@
+package com.tuneitall.tuner.tuner
+
+import com.tuneitall.tuner.audio.PitchEstimate
+import com.tuneitall.tuner.audio.TunerAudioSettings
+import com.tuneitall.tuner.model.MidiNote
+import com.tuneitall.tuner.model.ReferencePitch
+import com.tuneitall.tuner.model.TuningCatalog
+import com.tuneitall.tuner.model.TuningPreset
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class RetuneTrackerTest {
+    private val standard = preset("guitar-6-standard")
+    private val lowC = preset("guitar-6-standard-c")
+    private val lowB = preset("guitar-6-standard-b")
+    private val reference = ReferencePitch(440.0)
+
+    @Test
+    fun `an untouched string is never mistaken for another one after any supported tuning change`() {
+        var changes = 0
+        for (from in TuningCatalog.presets) {
+            for (to in TuningCatalog.presets) {
+                val starts = retuneStarts(from, from.notesLowToHigh, to) ?: continue
+                changes++
+                starts.forEachIndexed { index, start ->
+                    for (offset in listOf(-0.3, 0.0, 0.3)) {
+                        val match = RetuneTracker(starts, to.notesLowToHigh).update(start.value + offset, starts)
+                        // Asking the player is safe. Naming another string is not.
+                        val target = match.string?.let { to.notesLowToHigh[it] } ?: to.notesLowToHigh[index]
+                        assertEquals(to.notesLowToHigh[index], target, "${from.id} to ${to.id}, string index $index")
+                    }
+                }
+            }
+        }
+        assertTrue(changes > 300, "Only $changes tuning changes were checked")
+    }
+
+    @Test
+    fun `the low E goes down to C instead of up to the neighboring F`() {
+        val untouched = hear(TunerEngine(), 40.0, lowC, startNotes = null)
+        assertEquals(MidiNote(41), untouched.target, "Without start notes, the nearest target is the wrong string")
+        assertTrue(untouched.cents < 0.0)
+
+        val guided = hear(TunerEngine(), 40.0, lowC, standard.notesLowToHigh)
+        assertEquals(MidiNote(36), guided.target)
+        assertEquals(StringMatch.KNOWN, guided.match)
+        assertEquals(400.0, guided.cents, 1e-6)
+    }
+
+    @Test
+    fun `a pitch that fits two strings is not confirmed until the peg moves`() {
+        val engine = TunerEngine()
+        // An untouched string 6 and a finished string 5 are both E2.
+        val tied = hear(engine, 40.0, lowB, standard.notesLowToHigh)
+        assertEquals(StringMatch.AMBIGUOUS, tied.match)
+        assertFalse(tied.inTune)
+        assertEquals(MidiNote(40), tied.target)
+
+        var reading = tied
+        var pitch = 40.0
+        while (pitch > 39.0) {
+            pitch -= 0.1
+            reading = hear(engine, pitch, lowB, standard.notesLowToHigh)
+        }
+        assertEquals(MidiNote(35), reading.target)
+        assertEquals(StringMatch.KNOWN, reading.match)
+    }
+
+    @Test
+    fun `an overtone far from every string stays unidentified`() {
+        val overtone = hear(TunerEngine(), 76.0, lowC, standard.notesLowToHigh)
+        assertEquals(StringMatch.NEAREST, overtone.match)
+    }
+
+    @Test
+    fun `a selected string keeps its direction unless the pitch belongs to another string`() {
+        fun select(pitch: Double) = hear(TunerEngine(), pitch, standard, null, TunerMode.MANUAL)
+        assertEquals(StringMatch.KNOWN, select(38.0).match)
+        assertEquals(StringMatch.NEAREST, select(45.0).match)
+    }
+
+    @Test
+    fun `an unsure string is never guessed but follows the selection of the player`() {
+        val cSharp = preset("guitar-6-standard-c-sharp")
+        val unsure = cSharp.notesLowToHigh.indices.toSet()
+        // Untouched G3 is one semitone below the new G sharp 3 of string 2. Exact targets prove nothing either.
+        for (pitch in listOf(55.0) + cSharp.notesLowToHigh.map { it.value.toDouble() }) {
+            val auto = hear(TunerEngine(), pitch, cSharp, startNotes = null, unsureStrings = unsure)
+            assertEquals(StringMatch.AMBIGUOUS, auto.match, "pitch $pitch")
+            assertFalse(auto.inTune, "pitch $pitch")
+        }
+        val oneLeft = hear(TunerEngine(), 55.0, cSharp, standard.notesLowToHigh, unsureStrings = setOf(0))
+        assertEquals(StringMatch.AMBIGUOUS, oneLeft.match)
+
+        // In Standard C, G3 is also the exact target of string 2. The player still said that it is string 3.
+        val selected = hear(
+            TunerEngine(), 55.0, lowC, null, TunerMode.MANUAL, selectedString = 3, unsureStrings = setOf(3),
+        )
+        assertEquals(StringMatch.KNOWN, selected.match)
+        assertEquals(400.0, selected.cents, 1e-6)
+    }
+
+    @Test
+    fun `start notes survive only between tunings the same strings can reach`() {
+        val known = standard.notesLowToHigh
+        assertEquals(known, retuneStarts(standard, known, lowC))
+        assertNull(retuneStarts(standard, known, standard))
+        assertNull(retuneStarts(standard, known, preset("guitar-6-standard-a")))
+        assertNull(retuneStarts(standard, known, preset("guitar-7-standard")))
+        assertNull(retuneStarts(preset("ukulele-standard"), preset("ukulele-standard").notesLowToHigh, preset("violin-standard")))
+        // String 6 is still at E2 when the player changes the plan from C to D.
+        assertEquals(known, retuneStarts(lowC, known, preset("guitar-6-standard-d")))
+    }
+
+    private fun hear(
+        engine: TunerEngine,
+        pitch: Double,
+        tuning: TuningPreset,
+        startNotes: List<MidiNote>?,
+        mode: TunerMode = TunerMode.AUTO,
+        selectedString: Int = 0,
+        unsureStrings: Set<Int> = emptySet(),
+    ): TunerReading {
+        val hertz = 440.0 * Math.pow(2.0, (pitch - 69.0) / 12.0)
+        return engine.update(
+            PitchEstimate(hertz, 0.95, 0.2), mode, tuning, selectedString, reference, TunerAudioSettings(), startNotes,
+            unsureStrings,
+        )
+    }
+
+    private fun preset(id: String): TuningPreset = requireNotNull(TuningCatalog.byId(id))
+}

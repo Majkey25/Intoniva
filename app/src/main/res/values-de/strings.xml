@@ -182,11 +182,34 @@
     <string name="guide_up">Höher</string>
     <string name="guide_down">Tiefer</string>
     <string name="guide_check">Saite prüfen</string>
+    <string name="guide_choose">Gespielte Saite antippen</string>
+    <string name="guide_heard">Es klingt %1$s</string>
+    <string name="guide_play_string">Spiele Saite %1$d</string>
+    <string name="guide_up_slightly">Etwas höher</string>
+    <string name="guide_down_slightly">Etwas tiefer</string>
+    <string name="waiting_for_string">Warte auf die Saite</string>
+    <string name="strings_unknown">Die App kennt die aktuelle Stimmung der Saiten nicht. Bestätige alle auf einmal:</string>
+    <string name="strings_unchanged">Noch auf %1$s</string>
+    <string name="strings_near_tuning">Nahe an %1$s</string>
+    <plurals name="guide_up_semitones">
+        <item quantity="one">%1$d Halbton höher</item>
+        <item quantity="other">%1$d Halbtöne höher</item>
+    </plurals>
+    <plurals name="guide_down_semitones">
+        <item quantity="one">%1$d Halbton tiefer</item>
+        <item quantity="other">%1$d Halbtöne tiefer</item>
+    </plurals>
     <string name="guide_hold">Ton halten</string>
     <string name="guide_listening">Hört zu</string>
     <string name="guide_paused">Pause</string>
     <string name="checked_strings">Geprüft %1$d/%2$d</string>
     <string name="reset_string_checks">Saitenprüfung zurücksetzen</string>
+    <string name="next_string">Als Nächstes: Saite %1$d, %2$s</string>
+    <string name="recheck_strings">Spiele sie erneut. Neue Spannung verstimmt.</string>
+    <plurals name="strings_to_retune">
+        <item quantity="one">%1$d Saite umstimmen</item>
+        <item quantity="other">%1$d Saiten umstimmen</item>
+    </plurals>
     <string name="tempo_half">Halbes Tempo</string>
     <string name="tempo_double">Doppeltes Tempo</string>
     <string name="guide_reference">Referenzton</string>

@@ -62,13 +62,14 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 
+/** A null [tolerance] hides the target band, because there is no known target to hit. */
 @Composable
 fun CentsRail(
     cents: Double?,
     inTune: Boolean,
     idleText: String,
     modifier: Modifier = Modifier,
-    tolerance: Int = 3,
+    tolerance: Int? = 3,
 ) {
     val resources = LocalResources.current
     val displayText = cents?.let { stringResource(R.string.cents_value, it) } ?: idleText
@@ -179,16 +180,18 @@ private fun rememberSpokenCents(current: SpokenCents): SpokenCents {
 }
 
 @Composable
-private fun RailTicks(color: Color, accent: Color, tolerance: Int) {
+private fun RailTicks(color: Color, accent: Color, tolerance: Int?) {
     Canvas(Modifier.fillMaxSize()) {
         val centerY = size.height * RAIL_CENTER_RATIO
-        val radius = size.width * tolerance / 100f
-        drawRoundRect(
-            color = accent.copy(alpha = 0.16f),
-            topLeft = Offset(size.width / 2f - radius, centerY - 18.dp.toPx()),
-            size = androidx.compose.ui.geometry.Size(radius * 2f, 36.dp.toPx()),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()),
-        )
+        if (tolerance != null) {
+            val radius = size.width * tolerance / 100f
+            drawRoundRect(
+                color = accent.copy(alpha = 0.16f),
+                topLeft = Offset(size.width / 2f - radius, centerY - 18.dp.toPx()),
+                size = androidx.compose.ui.geometry.Size(radius * 2f, 36.dp.toPx()),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()),
+            )
+        }
         drawLine(
             color = color.copy(alpha = 0.4f),
             start = Offset(0f, centerY),

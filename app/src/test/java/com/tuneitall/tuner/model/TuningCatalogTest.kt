@@ -54,6 +54,22 @@ class TuningCatalogTest {
     }
 
     @Test
+    fun `every instrument has exactly one usual tuning`() {
+        val standard = TuningCatalog.presets.filter(TuningCatalog::isStandard)
+
+        assertEquals(
+            setOf(
+                "guitar-6-standard", "guitar-7-standard", "guitar-8-standard", "guitar-9-standard",
+                "bass-4-standard", "bass-5-standard", "bass-6-standard", "ukulele-standard",
+                "violin-standard", "viola-standard", "cello-standard", "mandolin-standard",
+            ),
+            standard.map(TuningPreset::id).toSet(),
+        )
+        // A saved custom tuning can hold the same notes.
+        assertTrue(TuningCatalog.isStandard(standard.first().copy(id = "custom-standard", name = "Mine")))
+    }
+
+    @Test
     fun `catalog includes five string bass and bowed standards`() {
         val expected = mapOf(
             "bass-5-standard" to "B0 E1 A1 D2 G2",

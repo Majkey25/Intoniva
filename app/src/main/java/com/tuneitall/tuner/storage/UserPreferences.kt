@@ -74,13 +74,26 @@ class UserPreferences(context: Context) {
         get() = preferences.enumValue(MODE_KEY, TunerMode.AUTO)
         set(value) = preferences.edit { putString(MODE_KEY, value.name) }
 
-    var lastTuningId: String
+    val lastTuningId: String
         get() = preferences.valueOrDefault(DEFAULT_TUNING_ID) { getString(LAST_TUNING_KEY, DEFAULT_TUNING_ID).orEmpty() }
             .ifBlank { DEFAULT_TUNING_ID }
-        set(value) {
-            require(value.isNotBlank()) { "Last tuning ID must not be blank" }
-            preferences.edit { putString(LAST_TUNING_KEY, value) }
+
+    /**
+     * The strings of the instrument in [lastTuningId]. Null when no version has saved them, as after an update from
+     * 0.7.0 or earlier. A damaged record has no notes.
+     */
+    val savedStrings: SavedStrings?
+        get() = preferences.valueOrDefault<String?>("") { getString(RETUNE_START_NOTES_KEY, null) }
+            ?.let { RetuneCodec.decode(it, System.currentTimeMillis()) ?: SavedStrings(emptyList()) }
+
+    /** One edit keeps both values together. The notes would mislead the player with another tuning. */
+    fun saveTuning(id: String, strings: SavedStrings) {
+        require(id.isNotBlank()) { "Last tuning ID must not be blank" }
+        preferences.edit {
+            putString(LAST_TUNING_KEY, id)
+            putString(RETUNE_START_NOTES_KEY, RetuneCodec.encode(strings, System.currentTimeMillis()))
         }
+    }
 
     var headstockLayout: HeadstockLayout
         get() = preferences.enumValue(HEADSTOCK_LAYOUT_KEY, HeadstockLayout.SPLIT_3_3)
@@ -275,6 +288,7 @@ class UserPreferences(context: Context) {
         const val PREFERENCES_NAME = "tuneitall_preferences"
         const val MODE_KEY = "mode"
         const val LAST_TUNING_KEY = "last_tuning_id"
+        const val RETUNE_START_NOTES_KEY = "retune_start_notes"
         const val HEADSTOCK_LAYOUT_KEY = "headstock_layout"
         const val REFERENCE_PITCH_KEY = "a4_hertz"
         const val NOTATION_KEY = "notation"
@@ -312,6 +326,55 @@ class UserPreferences(context: Context) {
         const val DEFAULT_TUNING_ID = "guitar-6-standard"
         const val MAX_FAVORITES = 200
     }
+}
+
+/** The last known note of each string, from the lowest to the highest. */
+data class SavedStrings(
+    val notes: List<MidiNote>,
+    /** Strings whose note is only a guess until the player confirms it. */
+    val unconfirmed: Set<Int> = emptySet(),
+    /** Strings that the player already tuned in an unfinished retune. */
+    val checked: Set<Int> = emptySet(),
+    /** True after a day without progress. The strings may have changed in another way. */
+    val expired: Boolean = false,
+)
+
+/**
+ * Stores the notes with the time of the last progress, for example `1798329600000:37+,45,50?,55,59,64`. A plus marks a
+ * checked string and a question mark an unconfirmed one.
+ */
+internal object RetuneCodec {
+    const val MAX_AGE_MILLIS = 24 * 60 * 60 * 1_000L
+
+    fun encode(strings: SavedStrings, savedAtMillis: Long): String =
+        strings.notes.withIndex().joinToString(separator = ",", prefix = "$savedAtMillis:") { (index, note) ->
+            val mark = when (index) {
+                in strings.unconfirmed -> UNCONFIRMED
+                in strings.checked -> CHECKED
+                else -> ""
+            }
+            "${note.value}$mark"
+        }
+
+    fun decode(encoded: String, nowMillis: Long): SavedStrings? {
+        val savedAt = encoded.substringBefore(':').toLongOrNull() ?: return null
+        val strings = encoded.substringAfter(':').split(',').map { STRING.matchEntire(it)?.groupValues ?: return null }
+        val notes = strings.map { (_, note) ->
+            MidiNote(note.toInt().takeIf { it in MidiNote.MIN_VALUE..MidiNote.MAX_VALUE } ?: return null)
+        }
+        fun marked(mark: String): Set<Int> = strings.indices.filterTo(mutableSetOf()) { strings[it][2] == mark }
+        return SavedStrings(
+            notes = notes,
+            unconfirmed = marked(UNCONFIRMED),
+            checked = marked(CHECKED),
+            // A negative age means that the clock moved back, so the real age is unknown.
+            expired = nowMillis - savedAt !in 0..MAX_AGE_MILLIS,
+        )
+    }
+
+    private const val UNCONFIRMED = "?"
+    private const val CHECKED = "+"
+    private val STRING = Regex("""(\d{1,3})([?+]?)""")
 }
 
 object CustomTuningCodec {
