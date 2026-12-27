@@ -45,7 +45,8 @@ internal fun pathDistance(start: MidiNote, target: MidiNote, pitch: Double): Dou
 internal class RetuneTracker(starts: List<MidiNote>, private val targets: List<MidiNote>) {
     private val lastHeard = DoubleArray(starts.size) { starts[it].value.toDouble() }
     private var current: Int? = null
-    private val heardOnPath = BooleanArray(starts.size)
+    // Ties can update several candidate pitches. Only an identified string can show a turn.
+    private val lastOnPath = arrayOfNulls<Double>(starts.size)
     private var onPath = false
     private var lastPitch: Double? = null
 
@@ -91,13 +92,14 @@ internal class RetuneTracker(starts: List<MidiNote>, private val targets: List<M
         val best = candidates.minBy { closeness(it) }
         val tied = candidates.filter { closeness(it) <= closeness(best) + TOLERANCE_SEMITONES }
         onPath = false
+        val fitsOpenString = tied.any { abs(pitch - starts[it].value) <= TOLERANCE_SEMITONES }
         // A silent turn can cross the target even if a different string sounded in between.
         // Confirmed pegs have no movement left and must not block their neighbors.
         for (peg in targets.indices) {
-            if (!heardOnPath[peg] || starts[peg] == targets[peg] || targets[best] == targets[peg]) continue
+            val previous = lastOnPath[peg] ?: continue
+            if (starts[peg] == targets[peg] || targets[best] == targets[peg]) continue
             // Plucking a row of untouched strings is not evidence that a peg crossed its target.
-            val atStart = abs(lastHeard[peg] - starts[peg].value) <= TOLERANCE_SEMITONES
-            if (atStart && abs(pitch - starts[best].value) <= TOLERANCE_SEMITONES) continue
+            if (fitsOpenString && abs(previous - starts[peg].value) <= TOLERANCE_SEMITONES) continue
             val goal = targets[peg].value
             val delta = pitch - goal
             if (delta * (goal - starts[peg].value) > 0 &&
@@ -126,7 +128,7 @@ internal class RetuneTracker(starts: List<MidiNote>, private val targets: List<M
         if (distance <= TOLERANCE_SEMITONES) {
             overshoots.remove(string)
             onPath = true
-            heardOnPath[string] = true
+            lastOnPath[string] = pitch
             lastHeard[string] = pitch
         }
         return RetuneMatch(string, if (onPath) StringMatch.KNOWN else StringMatch.NEAREST)

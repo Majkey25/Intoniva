@@ -223,6 +223,28 @@ class RetuneTrackerTest {
         assertEquals(setOf(3), tracker.unresolvedPegs)
     }
 
+    @Test
+    fun `a run of open strings can have ties but never leaves a peg marked as overshot`() {
+        for (from in TuningCatalog.presets) {
+            for (to in TuningCatalog.presets) {
+                val starts = retuneStarts(from, from.notesLowToHigh, to) ?: continue
+                val targets = to.notesLowToHigh
+                for (order in listOf(starts.indices, starts.indices.reversed())) {
+                    for (offset in listOf(-0.3, -0.2, 0.0, 0.2, 0.3)) {
+                        val tracker = RetuneTracker(starts, targets)
+                        for (index in order) {
+                            tracker.startNewPluck()
+                            val result = tracker.update(starts[index].value + offset, starts)
+                            val context = "${from.id} to ${to.id}, string index $index, offset $offset"
+                            assertTrue(tracker.unresolvedPegs.isEmpty(), context)
+                            result.string?.let { assertEquals(targets[index], targets[it], context) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private fun checkOvershoot(end: Int) {
         val starts = preset("guitar-6-standard-c-sharp").notesLowToHigh
         var now = 0L
