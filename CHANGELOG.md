@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0, 2026-12-27
+
+* When you change tuning, the tuner follows the starting note of each string. It can ask which string you played if two strings sound alike. Select the string manually whenever you are unsure.
+
 ## 0.7.0, 2026-12-26
 
 * The Android tuner and song analyzer use Blood for pitch detection, FFTs and harmonic analysis on 64-bit ARM devices with Android 9 or later. Other devices keep the Kotlin algorithms.
