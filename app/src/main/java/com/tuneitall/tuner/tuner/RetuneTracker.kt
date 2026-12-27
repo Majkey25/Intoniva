@@ -86,7 +86,8 @@ internal class RetuneTracker(starts: List<MidiNote>, private val targets: List<M
         // A pluck can start on a tie. Delay the check until a string actually matches.
         if (!matchedOnPluck) {
             matchedOnPluck = true
-            waitingForString = (interruptedTies + tiedBefore).any { peg ->
+            interruptedTies.addAll(tiedBefore)
+            waitingForString = interruptedTies.any { peg ->
                 val goal = targets[peg].value
                 val delta = pitch - goal
                 targets[peg] != targets[string] && delta * (goal - starts[peg].value) > 0 &&

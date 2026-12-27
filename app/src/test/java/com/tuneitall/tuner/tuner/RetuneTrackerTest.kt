@@ -155,6 +155,10 @@ class RetuneTrackerTest {
                 assertEquals(StringMatch.AMBIGUOUS, match.match, "pitch ${step / 10.0}")
                 assertNull(match.string)
             }
+            tracker.startNewPluck()
+            val next = tracker.update(tenths.last / 10.0, starts)
+            assertEquals(StringMatch.AMBIGUOUS, next.match)
+            assertNull(next.string)
         }
 
         checkTurn(lowB, standard, 548..556)
