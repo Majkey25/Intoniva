@@ -36,6 +36,27 @@ class TunerGuidanceTest {
     }
 
     @Test
+    fun `a manual choice cannot survive an expired retune in the same process`() {
+        val manual = state(standard).withTuning(lowCSharp).withSelectedString(4)
+        val encoded = RetuneCodec.encode(manual.savedStrings, 0)
+        val expired = manual.withSavedStrings(RetuneCodec.decode(encoded, RetuneCodec.MAX_AGE_MILLIS + 1))
+        assertTrue(expired.asksForStrings)
+        assertFalse(expired.autoPaused)
+        assertNoDirection(hear(expired, G3_HERTZ))
+        assertEquals(TunerGuidance(TunerCue.DOWN, 3), hear(expired.withSelectedString(3), G3_HERTZ).guidance())
+    }
+
+    @Test
+    fun `a tap identifies the overshot peg without trusting its old pitch`() {
+        val retune = state(lowCSharp).withTuning(standard)
+        val sample = reading(0.0, StringMatch.AMBIGUOUS)
+        val selected = retune.copy(reading = sample).withSelectedString(3)
+        assertEquals(TunerGuidance(TunerCue.DOWN, 2), hear(selected, 220.0).guidance())
+        assertFalse(selected.withChecks(setOf(3)).unsureStrings.contains(3))
+        assertEquals(TunerCue.CHECK_STRING, hear(retune.withSelectedString(3), 220.0).guidance().cue)
+    }
+
+    @Test
     fun `a distant reading gets a direction only when the string is known`() {
         fun guide(cents: Double, match: StringMatch) = state(standard).copy(reading = reading(cents, match)).guidance()
 
@@ -319,6 +340,25 @@ class TunerGuidanceTest {
         val ambiguous = state(standard).copy(reading = sample, checkedStrings = setOf(0))
         assertNull(ambiguous.activeStringIndex)
         assertEquals(setOf(0), ambiguous.checksAfter(sample, confirmed = false))
+    }
+
+    @Test
+    fun `a tracker reset keeps an overshot string unconfirmed until a new check`() {
+        val retune = state(lowCSharp).withTuning(standard)
+        val engine = TunerEngine()
+        for (pitch in 520..570) {
+            engine.update(
+                PitchEstimate(hertz(pitch / 10.0), 0.95, 0.2), TunerMode.AUTO, standard, 0,
+                retune.referencePitch, retune.audioSettings, retune.startNotes,
+            )
+        }
+        val uncertain = retune.copy(checkedStrings = setOf(3)).withUnresolvedPegs(engine.unresolvedPegs)
+        engine.reset()
+        assertTrue(uncertain.checkedStrings.isEmpty())
+        val restored = restart(uncertain, 1)
+        assertEquals(setOf(3), restored.unsureStrings)
+        assertNoDirection(hear(restored, 220.0))
+        assertEquals(TunerGuidance(TunerCue.DOWN, 2), hear(restored.withSelectedString(3), 220.0).guidance())
     }
 
     /** Saves [last] and reads it again in a new session. */

@@ -82,12 +82,75 @@ class RetuneTrackerTest {
         assertEquals(3, tracker.update(55.0, starts).string)
         tracker.startNewPluck()
         assertEquals(StringMatch.AMBIGUOUS, tracker.update(56.0, starts).match)
-        assertEquals(4, tracker.update(58.0, starts).string)
+        assertEquals(StringMatch.AMBIGUOUS, tracker.update(58.0, starts).match)
     }
 
     @Test
     fun `pausing after an overshoot does not turn the same pitch into a tightening prompt`() {
         for (tenth in listOf(560, 566, 570, 580)) checkOvershoot(tenth)
+    }
+
+    @Test
+    fun `the same peg can move further past its target in silence`() {
+        val starts = preset("guitar-6-standard-c-sharp").notesLowToHigh
+        val tracker = RetuneTracker(starts, standard.notesLowToHigh)
+        for (tenth in 520..566) tracker.update(tenth / 10.0, starts)
+        tracker.startNewPluck()
+        assertEquals(StringMatch.AMBIGUOUS, tracker.update(58.2, starts).match)
+        assertEquals(3, tracker.update(55.0, starts).string)
+        tracker.startNewPluck()
+        assertEquals(5, tracker.update(64.0, starts).string)
+    }
+
+    @Test
+    fun `a turn in silence stays ambiguous after plucking another string`() {
+        val starts = preset("guitar-6-standard-c-sharp").notesLowToHigh
+        for (end in listOf(552, 566, 570, 580)) {
+            val tracker = RetuneTracker(starts, standard.notesLowToHigh)
+            for (tenth in 520..end) tracker.update(tenth / 10.0, starts)
+            tracker.startNewPluck()
+            assertEquals(StringMatch.AMBIGUOUS, tracker.update(57.0, starts).match)
+            tracker.startNewPluck()
+            assertEquals(5, tracker.update(64.0, starts).string)
+            assertEquals(setOf(3), tracker.unresolvedPegs)
+            tracker.startNewPluck()
+            assertEquals(StringMatch.AMBIGUOUS, tracker.update(57.0, starts).match)
+            assertEquals(3, tracker.update(55.0, starts).string)
+            assertTrue(tracker.unresolvedPegs.isEmpty())
+        }
+    }
+
+    @Test
+    fun `a repeated pitch just beyond the target cannot resolve an overshoot to the neighbor`() {
+        val starts = preset("guitar-6-standard-c-sharp").notesLowToHigh
+        val tracker = RetuneTracker(starts, standard.notesLowToHigh)
+        for (pitch in listOf(55.0, 56.6, 64.0, 57.0)) {
+            tracker.startNewPluck()
+            tracker.update(pitch, starts)
+        }
+        repeat(5) { assertEquals(StringMatch.AMBIGUOUS, tracker.update(55.65, starts).match) }
+        assertEquals(3, tracker.update(55.0, starts).string)
+    }
+
+    @Test
+    fun `a silent turn can cross the target from partway along the path`() {
+        val starts = preset("guitar-6-standard-c-sharp").notesLowToHigh
+        val tracker = RetuneTracker(starts, standard.notesLowToHigh)
+        for (tenth in 520..534) tracker.update(tenth / 10.0, starts)
+        tracker.startNewPluck()
+        assertEquals(StringMatch.AMBIGUOUS, tracker.update(56.0, starts).match)
+    }
+
+    @Test
+    fun `moving to the next string leaves a confirmed low E alone`() {
+        val targets = standard.notesLowToHigh
+        val starts = targets.map { MidiNote(it.value - 1) }.toMutableList()
+        val tracker = RetuneTracker(starts, targets)
+        for (tenth in 390..400) tracker.update(tenth / 10.0, starts)
+        starts[0] = targets[0]
+        tracker.startNewPluck()
+        assertEquals(RetuneMatch(1, StringMatch.KNOWN), tracker.update(44.0, starts))
+        assertTrue(tracker.unresolvedPegs.isEmpty())
     }
 
     private fun checkOvershoot(end: Int) {

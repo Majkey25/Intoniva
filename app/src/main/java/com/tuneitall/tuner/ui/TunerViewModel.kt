@@ -189,19 +189,32 @@ data class TunerUiState(
     fun withSavedStrings(saved: SavedStrings?): TunerUiState {
         val targets = tuning.notesLowToHigh
         if (saved == null || saved.notes.size != targets.size) {
-            return copy(
+            val unsure = if (saved == null) unconfirmedWithoutRecord(tuning) else targets.indices.toSet()
+            return restoringMode(unsure).copy(
                 startNotes = null,
-                unconfirmedStrings = if (saved == null) unconfirmedWithoutRecord(tuning) else targets.indices.toSet(),
+                unconfirmedStrings = unsure,
                 checkedStrings = emptySet(),
             )
         }
         val moving = targets.indices.filter { saved.notes[it] != targets[it] }
-        return copy(
+        val unsure = if (saved.expired) saved.unconfirmed + moving else saved.unconfirmed
+        return restoringMode(unsure).copy(
             startNotes = saved.notes.takeIf { moving.isNotEmpty() },
-            unconfirmedStrings = if (saved.expired) saved.unconfirmed + moving else saved.unconfirmed,
+            unconfirmedStrings = unsure,
             checkedStrings = if (saved.expired) emptySet() else saved.checked,
         )
     }
+
+    // A manual selection from the previous session cannot confirm an unknown string.
+    private fun restoringMode(unsure: Set<Int>): TunerUiState =
+        if (mode == TunerMode.MANUAL && unsure.isNotEmpty()) withMode(TunerMode.AUTO) else this
+
+    /** Once the tracker resets, only the player can resolve a pitch beyond the target. */
+    internal fun withUnresolvedPegs(pegs: Set<Int>): TunerUiState =
+        if (pegs.isEmpty()) this else copy(
+            unconfirmedStrings = unconfirmedStrings + pegs,
+            checkedStrings = checkedStrings - pegs,
+        )
 
     /** The player says where all strings are: still at [startNotes], or already close to [tuning]. */
     fun withConfirmedStrings(atStartNotes: Boolean): TunerUiState = withMode(mode).copy(
@@ -216,6 +229,12 @@ data class TunerUiState(
         return withMode(TunerMode.MANUAL).copy(
             selectedString = index,
             autoPaused = pausesAuto,
+            // A tap answering the ambiguity prompt identifies the peg, not its starting pitch.
+            unconfirmedStrings = if (pausesAuto && reading?.match == StringMatch.AMBIGUOUS) {
+                unconfirmedStrings + index
+            } else {
+                unconfirmedStrings
+            },
             checkedStrings = if (pausesAuto) checkedStrings - index else checkedStrings,
         )
     }
@@ -454,7 +473,8 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
 
     /** The process can outlive an unfinished retune, so a restart is not the only time to check its age. */
     private fun expireStartNotes() {
-        if (mutableUiState.value.startNotes == null) return
+        val state = mutableUiState.value
+        if (state.startNotes == null && state.unconfirmedStrings.isEmpty()) return
         val saved = preferences.savedStrings?.takeIf { it.expired } ?: return
         updateDetectionContext { it.withSavedStrings(saved) }
     }
@@ -910,16 +930,16 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
     private fun updateDetectionContextLocked(transform: (TunerUiState) -> TunerUiState) {
         // A mode change can overtake a confirmed sample still waiting for the UI.
         mutableUiState.update { current ->
-            transform(current.withChecks(stringChecks))
+            transform(current.withChecks(stringChecks).withUnresolvedPegs(engine.unresolvedPegs))
         }
-        saveTuningLocked()
         detectionContextRevision++
         resetDetectionStateLocked()
+        saveTuningLocked()
     }
 
     /** Writes only when the tuning or a string changes, never for each pitch reading. */
     private fun saveTuningLocked() {
-        val state = mutableUiState.value
+        val state = mutableUiState.value.withUnresolvedPegs(engine.unresolvedPegs)
         val current = state.tuning.id to state.savedStrings
         if (current == savedTuning) return
         preferences.saveTuning(state.tuning.id, state.savedStrings)

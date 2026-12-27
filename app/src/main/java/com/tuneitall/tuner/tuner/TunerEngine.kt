@@ -31,6 +31,7 @@ class TunerEngine(private val clockMillis: () -> Long = { System.nanoTime() / 1_
     private var smoothedDetected: MidiNote? = null
     private var lastPitchMillis: Long? = null
     private var retune: RetuneTracker? = null
+    internal val unresolvedPegs: Set<Int> get() = retune?.unresolvedPegs.orEmpty()
 
     /**
      * [startNotes] holds the last known note of each string while the instrument moves to [tuning]. The app has no

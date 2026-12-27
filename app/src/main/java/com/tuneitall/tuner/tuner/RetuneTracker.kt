@@ -47,26 +47,36 @@ internal class RetuneTracker(starts: List<MidiNote>, private val targets: List<M
     private var current: Int? = null
     private var previousPeg: Int? = null
     private var onPath = false
-    private var overshooting = false
     private var lastPitch: Double? = null
+
+    // A turn beyond the target can still be heard after a pause or a different pluck.
+    // Remember which side of the target the player crossed until that peg returns.
+    private val overshoots = mutableMapOf<Int, Double>()
+    val unresolvedPegs: Set<Int> get() = overshoots.keys
 
     /** [starts] can change between calls, because a confirmed string starts at its target. */
     fun update(pitch: Double, starts: List<MidiNote>): RetuneMatch {
         require(starts.size == targets.size && lastHeard.size == targets.size) {
             "Every string needs a start and a target"
         }
-        // A tuning peg cannot move this fast. Another string was plucked.
+        // A large jump starts a new match. It may still be an overshoot.
         if (lastPitch?.let { abs(pitch - it) > PLUCK_JUMP_SEMITONES } == true) current = null
         lastPitch = pitch
-        overshooting = false
 
         fun distance(string: Int): Double = pathDistance(starts[string], targets[string], pitch)
         val limit = targets.indices.minOf { distance(it) } + TOLERANCE_SEMITONES
+        for ((string, offset) in overshoots) {
+            val delta = pitch - targets[string].value
+            if (delta * offset > 0 && abs(delta) <= MAX_RETUNE_SEMITONES && distance(string) > TOLERANCE_SEMITONES) {
+                current = null
+                return RetuneMatch(null, StringMatch.AMBIGUOUS)
+            }
+        }
         current?.let { held ->
             if (distance(held) <= limit) return follow(held, pitch, distance(held))
             // A continuous peg turn can overshoot into another string's range.
             if (onPath) {
-                overshooting = true
+                overshoots[held] = pitch - targets[held].value
                 return RetuneMatch(null, StringMatch.AMBIGUOUS)
             }
         }
@@ -84,10 +94,14 @@ internal class RetuneTracker(starts: List<MidiNote>, private val targets: List<M
         // Do not turn that overshoot into advice to tighten the adjacent string.
         previousPeg?.let { previous ->
             val goal = targets[previous].value
-            if (targets[best] != targets[previous] &&
-                abs(lastHeard[previous] - goal) <= PLUCK_JUMP_SEMITONES &&
-                abs(pitch - goal) <= PLUCK_JUMP_SEMITONES
-            ) {
+            val delta = pitch - goal
+            val start = starts[previous].value
+            val nearGoal = abs(lastHeard[previous] - goal) <= PLUCK_JUMP_SEMITONES
+            val moved = abs(lastHeard[previous] - start) > TOLERANCE_SEMITONES
+            // A confirmed string starts at its goal. Its neighbor must remain available.
+            val crossed = moved && delta * (goal - start) > 0 && abs(delta) <= MAX_RETUNE_SEMITONES
+            if (targets[best] != targets[previous] && (crossed || nearGoal && abs(delta) <= PLUCK_JUMP_SEMITONES)) {
+                overshoots[previous] = delta
                 current = null
                 return RetuneMatch(null, StringMatch.AMBIGUOUS)
             }
@@ -101,9 +115,6 @@ internal class RetuneTracker(starts: List<MidiNote>, private val targets: List<M
     }
 
     fun startNewPluck() {
-        // Silence alone cannot resolve a continuous overshoot. Keep tracking the turn
-        // until the pitch returns to its path or jumps to a distinct string.
-        if (overshooting) return
         current = null
         lastPitch = null
     }
@@ -111,6 +122,7 @@ internal class RetuneTracker(starts: List<MidiNote>, private val targets: List<M
     private fun follow(string: Int, pitch: Double, distance: Double): RetuneMatch {
         current = string
         if (distance <= TOLERANCE_SEMITONES) {
+            overshoots.remove(string)
             onPath = true
             previousPeg = string
             lastHeard[string] = pitch
