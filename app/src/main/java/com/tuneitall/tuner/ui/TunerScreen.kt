@@ -321,11 +321,14 @@ private fun TunerStrings(
     // An equal list keeps its identity, so the headstock skips most readings.
     val moves = remember(currentMoves) { currentMoves }
     val next = state.hintedString
+    val heard = state.reading?.takeIf { guidance.stringKnown && it.detected != it.target }?.detected
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
         StringProgress(
             count = state.checkedStrings.size,
             total = notes.size,
             hint = when {
+                heard != null -> stringResource(R.string.guide_heard, formatNote(heard, state.notation))
+                guidance.cue == TunerCue.CHOOSE_STRING -> stringResource(R.string.no_pitch_detected)
                 next != null -> stringResource(
                     R.string.next_string, instrumentStringNumber(next, notes.size), formatNote(notes[next], state.notation),
                 )

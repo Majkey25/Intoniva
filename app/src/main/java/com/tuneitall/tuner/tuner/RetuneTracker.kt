@@ -59,8 +59,12 @@ internal class RetuneTracker(starts: List<MidiNote>, private val targets: List<M
 
         fun distance(string: Int): Double = pathDistance(starts[string], targets[string], pitch)
         val limit = targets.indices.minOf { distance(it) } + TOLERANCE_SEMITONES
-        val held = current?.takeIf { distance(it) <= limit }
-        if (held != null) return follow(held, pitch, distance(held))
+        current?.let { held ->
+            if (distance(held) <= limit) return follow(held, pitch, distance(held))
+            // A continuous peg turn can overshoot into another string's range.
+            // Keep the original identity until a new pluck or a return to its path.
+            if (onPath) return RetuneMatch(null, StringMatch.AMBIGUOUS)
+        }
 
         fun closeness(string: Int): Double = minOf(
             abs(pitch - lastHeard[string]),

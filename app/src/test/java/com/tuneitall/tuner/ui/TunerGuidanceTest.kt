@@ -28,6 +28,14 @@ class TunerGuidanceTest {
     private val lowCSharp = requireNotNull(TuningCatalog.byId("guitar-6-standard-c-sharp"))
 
     @Test
+    fun `a stale retune cannot ask to tighten a selected string six semitones`() {
+        val stale = state(lowCSharp).copy(unconfirmedStrings = (0..5).toSet()).withSelectedString(5)
+        val unrelated = hear(stale, G3_HERTZ)
+        assertEquals(TunerCue.CHECK_STRING, unrelated.guidance().cue)
+        assertTrue(unrelated.pegMoves(unrelated.guidance()).isEmpty())
+    }
+
+    @Test
     fun `a distant reading gets a direction only when the string is known`() {
         fun guide(cents: Double, match: StringMatch) = state(standard).copy(reading = reading(cents, match)).guidance()
 

@@ -78,9 +78,12 @@ class TunerEngine(private val clockMillis: () -> Long = { System.nanoTime() / 1_
             }
             TunerMode.MANUAL -> {
                 val selected = tuning.notesLowToHigh[selectedString].also { currentTarget = it }
-                // The selection is all that is known about an unsure string. Its pitch cannot contradict the player.
-                val match = if (selectedString in unsureStrings) StringMatch.KNOWN else {
-                    selectedStringMatch(hertz, tuning, selectedString, startNotes, referencePitch)
+                // The detector needs a search margin. That margin is not part of the supported retune.
+                val distance = abs(MusicMath.fractionalMidi(hertz, referencePitch) - selected.value)
+                val match = when {
+                    distance > MAX_RETUNE_SEMITONES + TOLERANCE_SEMITONES -> StringMatch.NEAREST
+                    selectedString in unsureStrings -> StringMatch.KNOWN
+                    else -> selectedStringMatch(hertz, tuning, selectedString, startNotes, referencePitch)
                 }
                 MatchedTarget(selected, match)
             }

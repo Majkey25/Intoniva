@@ -145,9 +145,15 @@ data class TunerUiState(
             return moves.indices.firstOrNull { moves[it] < 0 } ?: moves.indices.lastOrNull { moves[it] > 0 }
         }
 
-    /** The next string to show. In Manual, the selected string comes first. */
+    /** Finish the active string before suggesting another one. */
     val hintedString: Int?
-        get() = nextString?.takeIf { mode != TunerMode.MANUAL || selectedString in checkedStrings }
+        get() = nextString?.takeIf {
+            when (mode) {
+                TunerMode.MANUAL -> selectedString in checkedStrings
+                TunerMode.AUTO -> reading == null || tuningConfirmed
+                TunerMode.CHROMATIC -> false
+            }
+        }
 
     /** In Manual, the nearest match means that the pitch fits another string and not the selected one. */
     val TunerReading.fromOtherString: Boolean
@@ -502,9 +508,10 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
         require(index in mutableUiState.value.tuning.notesLowToHigh.indices) {
             "Selected string is outside the active tuning"
         }
+        val choosing = mutableUiState.value.guidance().cue == TunerCue.CHOOSE_STRING
         updateDetectionContext { it.withSelectedString(index) }
         if (!mutableUiState.value.autoPaused) preferences.mode = TunerMode.MANUAL
-        playReferenceTone()
+        if (!choosing) playReferenceTone()
     }
 
     fun selectTuning(tuning: TuningPreset) {

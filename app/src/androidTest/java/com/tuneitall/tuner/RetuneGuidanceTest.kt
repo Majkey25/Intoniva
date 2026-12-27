@@ -104,7 +104,7 @@ class RetuneGuidanceTest {
         assertTrue("A known target needs its band", railShowsTarget())
         compose.onNodeWithContentDescription(string(3, "E3")).assertIsSelected().assert(hasState(lower))
         compose.onNodeWithTag("headstock_move_3", useUnmergedTree = true).assertTextEquals("3")
-        compose.onNodeWithTag("string_hint").assertTextEquals(context.getString(R.string.next_string, 6, "C♯2"))
+        compose.onNodeWithTag("string_hint").assertTextEquals(context.getString(R.string.guide_heard, "G3"))
         capture("retune_lower_string_3")
 
         compose.runOnIdle {
@@ -114,6 +114,7 @@ class RetuneGuidanceTest {
         compose.onNodeWithTag("tuner_direction").assertTextEquals(context.getString(R.string.in_tune))
         compose.onNodeWithTag("headstock_move_3", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("headstock_move_6", useUnmergedTree = true).assertTextEquals("3")
+        compose.onNodeWithTag("string_hint").assertTextEquals(context.getString(R.string.next_string, 6, "C♯2"))
         capture("retune_string_3_done")
     }
 
@@ -176,7 +177,7 @@ class RetuneGuidanceTest {
         compose.onNodeWithTag("tuner_direction").assertTextEquals(plural(R.plurals.guide_down_semitones, 3))
         // The finished string looks finished, and the next one follows it.
         compose.onNodeWithTag("string_progress").assertTextEquals(context.getString(R.string.checked_strings, 1, 6))
-        compose.onNodeWithTag("string_hint").assertTextEquals(context.getString(R.string.next_string, 5, "F♯2"))
+        compose.onNodeWithTag("string_hint").assertTextEquals(context.getString(R.string.guide_heard, "G3"))
         compose.onNodeWithContentDescription(string(6, "C♯2")).assert(hasState(context.getString(R.string.in_tune)))
         compose.onNodeWithTag("headstock_move_6", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("headstock_move_5", useUnmergedTree = true).assertTextEquals("3")

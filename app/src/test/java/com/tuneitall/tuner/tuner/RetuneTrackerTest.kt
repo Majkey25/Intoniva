@@ -70,6 +70,21 @@ class RetuneTrackerTest {
     }
 
     @Test
+    fun `overshooting a continuous turn does not start tightening the next string`() {
+        val starts = preset("guitar-6-standard-c-sharp").notesLowToHigh
+        val tracker = RetuneTracker(starts, standard.notesLowToHigh)
+        for (tenth in 520..550) {
+            assertEquals(3, tracker.update(tenth / 10.0, starts).string)
+        }
+        for (tenth in 558..560) {
+            assertEquals(StringMatch.AMBIGUOUS, tracker.update(tenth / 10.0, starts).match)
+        }
+        assertEquals(3, tracker.update(55.0, starts).string)
+        tracker.startNewPluck()
+        assertEquals(4, tracker.update(56.0, starts).string)
+    }
+
+    @Test
     fun `an overtone far from every string stays unidentified`() {
         val overtone = hear(TunerEngine(), 76.0, lowC, standard.notesLowToHigh)
         assertEquals(StringMatch.NEAREST, overtone.match)
