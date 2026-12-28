@@ -15,15 +15,22 @@ test('local recording lifecycle discards late results, limits input and releases
   const el = key => nodes[key] ??= node();
   const file = {size:3000,arrayBuffer:async () => new ArrayBuffer(3000)};
   const input = el('audioFile'), player = el('recording'), status = el('fileStatus');
+  let channels, rejectTransfer = false, channelCount = 2;
   class Decoder {
     async decodeAudioData(){
-      return {numberOfChannels:1,length:RATE,getChannelData:() => new Float32Array(RATE)};
+      channels = Array.from({length:channelCount}, () => new Float32Array(RATE));
+      channels[0][31] = .5;
+      if (channels[1]) channels[1][31] = -.25;
+      return {numberOfChannels:channelCount,length:RATE,getChannelData:i => channels[i]};
     }
   }
   class Worker {
     constructor(){ workers.push(this); }
     terminate(){ this.closed = true; }
-    postMessage(data, transfer){ assert.equal(data[0].buffer, transfer[0]); }
+    postMessage(data, transfer){
+      if (rejectTransfer && transfer) throw new DOMException('Transfer unavailable', 'DataCloneError');
+      this.received = structuredClone(data, {transfer});
+    }
   }
   const events = {addEventListener:(key,handler) => { handlers[key] = handler; }};
   globalThis.window = {...events, OfflineAudioContext:Decoder, WebAssembly, Worker};
@@ -75,10 +82,16 @@ test('local recording lifecycle discards late results, limits input and releases
 
   input.onchange();
   await player.onloadedmetadata();
+  assert.deepEqual(channels.map(c => c.byteLength), [0,0]);
+  assert.deepEqual(workers[0].received.map(c => c[31]), [.5,-.25]);
   el('clearFile').onclick();
   assert.ok(workers[0].closed);
+  rejectTransfer = true;
+  channelCount = 1;
   input.onchange();
   await player.onloadedmetadata();
+  assert.deepEqual(workers[1].received.map(c => c[31]), [.5]);
+  rejectTransfer = false;
   workers[0].onmessage({data:null});
   assert.equal(workers[1].closed, undefined);
   workers[1].onmessage({data:[{chord:'C',bass:'C3',seconds:.75}]});
