@@ -1,4 +1,4 @@
-const PREFIX='intoniva-web:'+self.registration.scope+':', CACHE=PREFIX+'v4.1';
+const PREFIX='intoniva-web:'+self.registration.scope+':', CACHE=PREFIX+'v4.2';
 const paths=['./','./index.html','./style.css','./app.mjs','./studio.mjs','./dsp.mjs','./mark.svg','./icon-192.png','./icon-512.png','./manifest.webmanifest',
   './blood.mjs','./recording.mjs','./song.mjs','./song-worker.mjs','./blood-LICENSE.txt'];
 const urls=paths.map(p=>new URL(p,self.registration.scope).href);

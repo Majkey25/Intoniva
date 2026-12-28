@@ -1,5 +1,9 @@
 # Changelog
 
+## Web studio, 2026-12-28
+
+* Reduce memory use when sending decoded audio to the analyzer. Skip spectral analysis when both channels are silent.
+
 ## 0.8.0, 2026-12-27
 
 * When you change tuning, the tuner follows the starting note of each string. It can ask which string you played if two strings sound alike. Select the string manually whenever you are unsure.

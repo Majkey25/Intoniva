@@ -84,6 +84,20 @@ test('fixed-window YIN preserves every lag on the direct and FFT paths', async (
   }
 });
 
+test('silent windows skip the FFT without losing right-only audio near either edge', async () => {
+  const dsp = await engine(bytes);
+  let calls = 0;
+  const counted = {...dsp, intoniva_fft(...args) { calls++; return dsp.intoniva_fft(...args); }};
+  const left = new Float32Array(8195), right = left.slice();
+  assert.deepEqual(analyze(counted, left), []);
+  assert.equal(calls, 0);
+  right[1] = .5;
+  right[right.length - 2] = -.5;
+  assert.deepEqual(analyze(counted, left, right), []);
+  // Three windows overlap the first impulse and two overlap the last.
+  assert.equal(calls, 5);
+});
+
 test('local analysis keeps opposite phase stereo, bass-only and chord changes distinct', async () => {
   const dsp = await engine(bytes);
   const samples = new Float32Array(4 * RATE);
