@@ -48,12 +48,21 @@ function analyzer(dsp) {
   const bins = new f64(Math.ceil(4400 * SIZE / RATE) + 2);
   const peaks = new f64(88);
 
+  function writeWindow(samples, target, offset, first, end) {
+    // The previous FFT overwrote both arrays. Clear any padding we won't write.
+    if (first) target.fill(0, 0, first);
+    if (end < SIZE) target.fill(0, end);
+    for (let i = first; i < end; i++) target[i] = (samples[offset + i] || 0) * hann[i];
+  }
+
   return (left, right, center) => {
-    for (let i = 0; i < SIZE; i++) {
-      const j = center + i - SIZE / 2;
-      re[i] = (left[j] || 0) * hann[i];
-      im[i] = (right?.[j] || 0) * hann[i];
-    }
+    const offset = center - SIZE / 2, end = Math.min(SIZE, left.length - offset);
+    let first = Math.max(0, -offset);
+    while (first < end && !left[offset + first] && !right?.[offset + first]) first++;
+    if (first === end) return null;
+    writeWindow(left, re, offset, first, end);
+    if (right) writeWindow(right, im, offset, first, end);
+    else im.fill(0);
     if (!dsp.intoniva_fft(re.byteOffset, SIZE, im.byteOffset, SIZE, plan.byteOffset, plan.length)) {
       throw Error('FFT failed');
     }

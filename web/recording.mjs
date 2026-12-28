@@ -91,11 +91,18 @@ export function setupRecording(el, t) {
         const audio = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(bytes);
         if (current !== job) return;
         if (audio.numberOfChannels > 2 || audio.length > MAX_SECONDS * RATE) return reset(limit);
-        const channels = Array.from({length:audio.numberOfChannels}, (_, i) => audio.getChannelData(i).slice());
+        // Playback uses the file URL, so the worker can take ownership of the decoded samples.
+        const channels = Array.from({length:audio.numberOfChannels}, (_, i) => audio.getChannelData(i));
         const worker = job.worker = new Worker(new URL('./song-worker.mjs', import.meta.url), {type:'module'});
         worker.onmessage = ({data}) => { if (current === job) show(data); };
         worker.onerror = worker.onmessageerror = fail;
-        worker.postMessage(channels, channels.map(a => a.buffer));
+        try {
+          worker.postMessage(channels, channels.map(a => a.buffer));
+        } catch (e) {
+          // Some decoders expose buffers that can only be cloned.
+          if (e.name !== 'DataCloneError') throw e;
+          worker.postMessage(channels);
+        }
       } catch { fail(); }
     };
     player.src = job.url;
