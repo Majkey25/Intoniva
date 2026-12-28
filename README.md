@@ -312,6 +312,11 @@ $env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-17.0.20.8-hotspot'
 .\tools\build.ps1 -AllowUnsigned
 ```
 
+For repeat local checks, run `.\tools\build.ps1 -AllowUnsigned -SkipClean`.
+Gradle can reuse unchanged outputs. The script still requests the same tests,
+lint and artifacts and runs the same release checks. Omit `-SkipClean` for a
+clean release build.
+
 Debug APK:
 
 `app/build/outputs/apk/debug/app-debug.apk`
