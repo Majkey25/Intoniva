@@ -1,8 +1,11 @@
-name: Bug report
-description: Report a reproducible TuneItAll problem.
+name: "Bug report"
+description: "Report a reproducible problem"
 title: "[Bug]: "
 labels: [bug]
 body:
+  - type: markdown
+    attributes:
+      value: "Search existing issues first. Use a small reproducible example and remove private data. For sensitive reports, follow CONTRIBUTING.md instead of posting details here."
   - type: markdown
     attributes:
       value: Do not include private audio, credentials, signing files, or personal data.
@@ -10,7 +13,7 @@ body:
     id: version
     attributes:
       label: App version
-      placeholder: 0.1.0
+      placeholder: 0.8.0
     validations:
       required: true
   - type: input
@@ -31,7 +34,7 @@ body:
     id: steps
     attributes:
       label: Reproduction steps
-      placeholder: "1. Open TuneItAll\n2. Select...\n3. Play..."
+      placeholder: "1. Open Intoniva\n2. Select...\n3. Play..."
     validations:
       required: true
   - type: textarea
