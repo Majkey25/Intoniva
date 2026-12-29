@@ -1,0 +1,40 @@
+name: Web CI
+
+on:
+  push:
+    branches: [main, 'feat/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Verify the offline web studio
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Test the published assets
+        run: |
+          node web/sync-pages.mjs --check
+          node --test web/*.test.mjs
+      - name: Install Blood and the Android NDK
+        run: bash tools/setup-blood.sh
+      - name: Verify the WebAssembly binary against the shared sources
+        working-directory: blood
+        run: |
+          export BLOOD_CPU=generic
+          export BLOOD_CC="$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+          export BLOOD_WASM_LD="${BLOOD_CC%/*}/wasm-ld"
+          blood check
+          blood lint
+          blood test --engine vm
+          blood build intoniva --target wasm32-unknown --release --emit cdylib -o "$RUNNER_TEMP/intoniva.wasm"
+          cmp "$RUNNER_TEMP/intoniva.wasm" ../web/intoniva.wasm

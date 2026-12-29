@@ -88,10 +88,7 @@ class TrainerTest {
 
     @Test
     fun `practice covers each distinct sound once and only offers playable alternatives`() {
-        val catalog = ChordShapeCatalog.parse(
-            guitarJson = File("src/main/res/raw/chords_db_guitar.json").readText(),
-            ukuleleJson = File("src/main/res/raw/chords_db_ukulele.json").readText(),
-        )
+        val catalog = bundledChordCatalog()
         for (tuningId in listOf("guitar-6-standard", "ukulele-standard")) {
             val tuning = requireNotNull(TuningCatalog.byId(tuningId))
             val voicings = trainerVoicings(tuning, catalog)
@@ -130,10 +127,7 @@ class TrainerTest {
 
     @Test
     fun `C6 quiz choices exclude chords matching the played voicing`() {
-        val catalog = ChordShapeCatalog.parse(
-            guitarJson = File("src/main/res/raw/chords_db_guitar.json").readText(),
-            ukuleleJson = File("src/main/res/raw/chords_db_ukulele.json").readText(),
-        )
+        val catalog = bundledChordCatalog()
         val tuning = requireNotNull(TuningCatalog.byId("guitar-6-standard"))
         val answer = Chord(0, ChordQuality.MAJOR_SIXTH)
         val shape = requireNotNull(catalog.shape(tuning.id, answer))

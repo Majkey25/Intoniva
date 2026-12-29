@@ -15,8 +15,12 @@ analytics, tracking, onboarding, or network permission.
 
 Intoniva is free on [Google Play](https://play.google.com/store/apps/details?id=com.tuneitall.tuner).
 All features are free. There are no subscriptions or paid feature unlocks.
-Latest source version: `0.3.2`. The Play version can lag while
+The latest source version is `0.8.0`. The Play version can lag while
 Google reviews an update.
+
+The [web studio](https://majkey25.github.io/Intoniva/app/) includes a tuner,
+metronome and chord book. Open **Chords** to estimate chords and bass notes in
+a local recording. See the [web guide](web/README.md) for limits and offline use.
 
 ## Download
 
@@ -43,6 +47,8 @@ Switching between them requires a fresh install and can erase local app data.
 - Keeps the display awake while listening, including pauses between notes.
   Leaving the tuner releases the screen-on request.
 - Tap a string to select it and hear its generated reference tone.
+- Check marks identify strings that held their pitch. Tap the reset arrow
+  for another pass. For two strings in unison, select each one manually.
 - Green feedback and a confirmation chime after a stable in-tune reading.
   Silent/DND is respected. Feedback rejection limits the chime feeding back
   into detection; wider ranges and Chromatic mode briefly gate microphone input.
@@ -55,8 +61,8 @@ Switching between them requires a fresh install and can erase local app data.
 
 ### Instruments and tuning library
 
-Open the tuning selector at the top of the tuner to search presets, use
-favorites, or create custom tunings. Intoniva remembers the last selection
+Open the tuning selector to search by name or notes, use favorites, or
+create a tuning. Try `EADGBE` or `D A D G A D`. Intoniva remembers the last selection
 and supports up to 100 saved custom tunings.
 
 | Instrument | Included presets |
@@ -89,7 +95,8 @@ or room equally well.
 
 ### Metronome
 
-- **20 to 400 BPM**, direct numeric entry, increment/decrement controls and tap tempo.
+- **20 to 400 BPM**, numeric entry, plus and minus buttons, and tap tempo.
+  Tap **½×** or **2×** to practice at half or double speed within that range.
 - Animated mechanical pendulum driven by playback timing.
 - Time signatures with 1–12 beats and denominators 2, 4, 8 or 16.
 - One to four subdivisions per beat, accents off or every 2–12 beats,
@@ -242,7 +249,10 @@ Start with [YinPitchDetector](app/src/main/java/com/tuneitall/tuner/audio/YinPit
 
 ### Audio and music components
 
-One native Kotlin application module:
+The Kotlin app uses [Blood](blood/) for pitch detection, FFTs and harmonic
+features on 64-bit ARM devices with Android 9 or later.
+On older systems, other architectures or a library load failure, the app
+uses the Kotlin algorithms. The same Blood sources compile to WebAssembly.
 
 - `AudioRecord` mono PCM16 input that prefers unprocessed capture, then clean
   voice recognition, with the processed microphone as the last fallback.
@@ -290,7 +300,9 @@ emulator audio is not treated as microphone evidence.
 Requirements:
 
 - JDK 17
-- Android SDK Platform 37 with Android SDK Command-Line Tools (latest)
+- Android SDK 37.1 with the latest Android SDK Command-Line Tools
+- Android NDK 28.2.13676358, Python 3 and [Blood 0.0.23](https://github.com/anomalyco/blood/releases/tag/v0.0.23).
+  Put `blood` and Python on `PATH`. Gradle builds the native libraries from source.
 - A connected Android 8.0+ device or emulator for live QA
 
 Windows PowerShell:
@@ -299,6 +311,11 @@ Windows PowerShell:
 $env:JAVA_HOME = 'C:\Program Files\Eclipse Adoptium\jdk-17.0.20.8-hotspot'
 .\tools\build.ps1 -AllowUnsigned
 ```
+
+For repeat local checks, run `.\tools\build.ps1 -AllowUnsigned -SkipClean`.
+Gradle can reuse unchanged outputs. The script still requests the same tests,
+lint and artifacts and runs the same release checks. Omit `-SkipClean` for a
+clean release build.
 
 Debug APK:
 
@@ -367,7 +384,7 @@ records rejected alternatives and the remaining accuracy limits.
 - English and Czech store artwork uses 16 device captures of the production UI.
   The [December Huawei captures](docs/store/source-captures/2026-12-12/) cover Chords, song analysis,
   and Trainer. The [Auto-scroll captures](docs/store/source-captures/2026-12-15/) come from a Huawei YAL-L21 running Android 10.
-  The other screens come from the [October branding update](docs/store/2026-10-03-branding.md).
+  The [0.5.0 Huawei captures](docs/store/source-captures/2026-12-26/) show the tuner, chromatic mode, tuning library and metronome.
   Regenerate the 1080×1920 framed artwork with `java -Dfile.encoding=UTF-8 tools/RenderStoreScreenshots.java`.
 - English/Czech listings: `docs/store/`
 - Privacy policies: `docs/privacy/`
@@ -393,7 +410,7 @@ in the privacy policy. GitHub issues are public; send private requests by email.
 
 ## Contributing
 
-Anyone can contribute. See [Contributing](CONTRIBUTING.md) for the fork-and-PR process and how to check your change.
+See [Contributing](CONTRIBUTING.md) to set up a fork, check your change and open a pull request.
 
 ## Licence
 

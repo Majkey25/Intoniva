@@ -2,6 +2,7 @@ package com.tuneitall.tuner
 
 import android.view.Choreographer
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.SemanticsMatcher
@@ -131,6 +132,30 @@ class MetronomeScreenTest {
     }
 
     @Test
+    fun tempoButtonsAdjustTheDraftAndRespectPlaybackLimits() {
+        val bpm = androidx.compose.runtime.mutableIntStateOf(120)
+        compose.setContent {
+            TuneItAllTheme {
+                MetronomeScreen(
+                    state = MetronomeUiState(settings = MetronomeSettings(bpm = Bpm(bpm.intValue))),
+                    phaseProvider = { 0.0 },
+                    onBpmChange = { bpm.intValue = it },
+                    onTap = {}, onStart = {}, onStop = {}, onOpenSettings = {},
+                )
+            }
+        }
+        compose.onNodeWithTag("metronome_bpm_input").performTextClearance()
+        compose.onNodeWithTag("metronome_bpm_input").performTextInput("199")
+        compose.onNodeWithTag("metronome_bpm_increase").performClick()
+        compose.runOnIdle { assertEquals(200, bpm.intValue) }
+        compose.onNodeWithTag("tempo_double").performClick()
+        compose.runOnIdle { assertEquals(400, bpm.intValue) }
+        compose.onNodeWithTag("tempo_double").assertIsNotEnabled()
+        compose.onNodeWithTag("tempo_half").performClick()
+        compose.runOnIdle { assertEquals(200, bpm.intValue) }
+    }
+
+    @Test
     fun rhythmSummaryOpensQuickControlsWithoutGlobalSettingsAction() {
         var globalSettingsCount = 0
         compose.setContent {
@@ -155,17 +180,24 @@ class MetronomeScreenTest {
     @Test
     fun detectedSongTempoCanBeApplied() {
         var applyCount = 0
+        val bpm = androidx.compose.runtime.mutableIntStateOf(132)
         val restoration = StateRestorationTester(compose)
         restoration.setContent {
             TuneItAllTheme(darkTheme = false) {
                 MetronomeScreen(
-                    state = MetronomeUiState(detectedBpm = 132, tempoConfidence = 0.88),
+                    state = MetronomeUiState(
+                        settings = MetronomeSettings(bpm = Bpm(bpm.intValue)),
+                        detectedBpm = 132, tempoConfidence = 0.88,
+                    ),
                     phaseProvider = { 0.0 },
-                    onBpmChange = {},
+                    onBpmChange = { bpm.intValue = it },
                     onTap = {},
                     onStart = {},
                     onStop = {},
-                    onApplyDetectedTempo = { applyCount++ },
+                    onApplyDetectedTempo = {
+                        applyCount++
+                        bpm.intValue = 132
+                    },
                     onOpenSettings = {},
                 )
             }
@@ -184,7 +216,12 @@ class MetronomeScreenTest {
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithTag("tempo_song_toggle")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
+        compose.onNodeWithTag("metronome_bpm_input").performScrollTo().performTextClearance()
+        compose.onNodeWithTag("metronome_bpm_input").performTextInput("150")
         compose.onNodeWithTag("tempo_apply").performScrollTo().assertIsDisplayed().performClick()
+        compose.onNodeWithTag("metronome_bpm_input").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.EditableText, androidx.compose.ui.text.AnnotatedString("132")),
+        )
         compose.runOnIdle { assertEquals(1, applyCount) }
         compose.onNodeWithTag("tempo_song_toggle").performScrollTo().performClick()
         compose.onNodeWithTag("tempo_choose_audio").assertDoesNotExist()

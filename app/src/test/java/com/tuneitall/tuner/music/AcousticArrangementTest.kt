@@ -5,12 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class AcousticArrangementTest {
-    private val catalog by lazy {
-        ChordShapeCatalog.parse(
-            guitarJson = File("src/main/res/raw/chords_db_guitar.json").readText(),
-            ukuleleJson = File("src/main/res/raw/chords_db_ukulele.json").readText(),
-        )
-    }
+    private val catalog by lazy(::bundledChordCatalog)
 
     @Test
     fun `capo optimizer keeps one easy capo for the complete song`() {

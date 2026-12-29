@@ -37,6 +37,25 @@ class TunerEngineTest {
     }
 
     @Test
+    fun `automatic selection agrees with cents distance across tunings and references`() {
+        for (calibration in listOf(410.0, 440.0, 480.0)) {
+            val pitch = ReferencePitch(calibration)
+            for (preset in TuningCatalog.presets) {
+                for (note in preset.notesLowToHigh) {
+                    for (offset in listOf(-137.0, -23.0, 0.0, 17.0, 181.0)) {
+                        val hz = MusicMath.frequency(note, pitch) * 2.0.pow(offset / 1200.0)
+                        val expected = preset.notesLowToHigh.minBy {
+                            abs(MusicMath.cents(hz, MusicMath.frequency(it, pitch)))
+                        }
+                        val reading = TunerEngine().update(estimate(hz), TunerMode.AUTO, preset, 0, pitch, settings)
+                        assertEquals(expected, reading.target, "${preset.id} at $hz Hz")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun `manual mode keeps the selected target`() {
         val reading = requireNotNull(
             TunerEngine().update(estimate(110.0), TunerMode.MANUAL, standard, 0, reference, settings),

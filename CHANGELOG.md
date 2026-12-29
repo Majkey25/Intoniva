@@ -1,5 +1,43 @@
 # Changelog
 
+## Web studio, 2026-12-28
+
+* Reduce memory use when sending decoded audio to the analyzer. Skip spectral analysis when both channels are silent.
+
+## 0.8.0, 2026-12-27
+
+* When you change tuning, the tuner follows the starting note of each string. It can ask which string you played if two strings sound alike. Select the string manually whenever you are unsure.
+
+## 0.7.0, 2026-12-26
+
+* The Android tuner and song analyzer use Blood for pitch detection, FFTs and harmonic analysis on 64-bit ARM devices with Android 9 or later. Other devices keep the Kotlin algorithms.
+* The web tuner uses the same pitch analysis library through WebAssembly. It can still tune with JavaScript when the module is unavailable.
+* Select **Chords** on the web to estimate chords and bass notes in a local recording. Select a timestamp to hear the passage. Audio stays on the device.
+
+## 0.6.0, 2026-12-26
+
+* Search Android tunings with a mix of sharps and flats. Enter octaves only where they matter, as in E2-A-D3.
+* Skip pitch calculations for constant audio frames. Reuse FFT buffers and combine three harmonic projections in one pass.
+* Tune on the web with a microphone or play a reference note. Track strings, practise with an optional click and choose whether to save tuning settings.
+* Stop pending microphone requests from starting a session after a tool change. Show web privacy and storage controls on the site.
+
+## 0.5.0, 2026-12-26
+
+* See the measured frequency and which way to tune. The shaded band follows your selected tolerance. A check appears when the note stays in tune.
+* Track confirmed strings until you reset the count or change the tuning, reference pitch or audio settings. Select unison strings manually to check each one separately.
+* Find a tuning by name or by its notes, such as EADGBE or D A D G A D. Search accepts both sharps and flats and keeps favorites first.
+* Halve or double the metronome tempo. Adjustments now use the number you just typed, even before you close the keyboard.
+* Reduce repeated calculations in automatic tuning and avoid sorting the library on every search.
+
+## 0.4.0, 2026-12-23
+
+* Watch the tuner needle glide between readings instead of jumping. It moves at your screen's refresh rate and stops drawing when the pitch settles.
+* Find chords in songs sooner. After decoding, chord analysis takes about a quarter of the previous time for mono files and just over a third for stereo, with the same results. Melody notes gain less.
+* Open Chords and Trainer without waiting for the chord library to load.
+* Measure each guitar pitch in less than half the previous processor time. Results typically stay within 0.1 cent of version 0.3.2.
+* Tune with Auto-scroll enabled without a scan of the whole screen on every pitch reading. Screen readers still get the exact value, up to four times a second.
+* Built with Kotlin 2.5, Compose 1.13 and the Android 17.1 SDK.
+
 ## 0.3.2, 2026-12-15
 
 * Choose a speed, then tap **Show floating icons** below the slider.

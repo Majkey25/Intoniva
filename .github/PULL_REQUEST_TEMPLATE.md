@@ -8,7 +8,7 @@
 
 ## Review notes
 
-<!-- Note permission, dependency, compatibility or licensing changes if applicable. Confirm you reviewed your own diff, including AI-assisted work. -->
+<!-- Note permission, privacy, dependency, compatibility, licensing, signing, migration or store listing changes if applicable. Confirm you reviewed your own diff, including AI-assisted work. -->
 
 ## Project checks
 

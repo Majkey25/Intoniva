@@ -13,7 +13,7 @@ body:
     id: version
     attributes:
       label: App version
-      placeholder: 0.1.0
+      placeholder: 0.8.0
     validations:
       required: true
   - type: input
@@ -34,7 +34,7 @@ body:
     id: steps
     attributes:
       label: Reproduction steps
-      placeholder: "1. Open TuneItAll\n2. Select...\n3. Play..."
+      placeholder: "1. Open Intoniva\n2. Select...\n3. Play..."
     validations:
       required: true
   - type: textarea

@@ -1,0 +1,106 @@
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{color-scheme:light;--paper:#f6f3eb;--ink:#172e29;--muted:#50645a;--green:#145944;--line:#cfcfc1;--white:#fffdf7}
+body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.45 system-ui,sans-serif;-webkit-text-size-adjust:100%}
+main{width:min(100%,1040px);margin:auto;padding:max(14px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+a{color:var(--green);text-underline-offset:.2em}
+.line,header,.brand,button,.check,footer nav{display:flex;align-items:center;gap:8px}
+header,.line{justify-content:space-between}
+.brand,h1{font:bold 2rem/1.1 Georgia,serif;letter-spacing:-.04em;color:var(--ink);text-decoration:none}
+.brand img{border-radius:12px}
+#privacy,footer a{display:inline-flex;align-items:center;min-height:44px}
+button,input,select{min-width:0;min-height:46px;color:inherit;background:var(--white);border:1px solid #aaaea0;border-radius:12px;padding:8px 11px;font:inherit;accent-color:var(--green)}
+button,select,summary,.check,input[type=range]{cursor:pointer;touch-action:manipulation}
+button{justify-content:center;line-height:1.2;font-size:.95rem;font-weight:650}
+button:active{filter:brightness(.92)}
+button:disabled{opacity:.55;cursor:default}
+button svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+:focus-visible{outline:3px solid #995221;outline-offset:3px}
+.modes,.actions,.fields,.tempoBtns{display:grid;gap:8px}
+.modes{grid-template-columns:repeat(3,1fr);gap:3px;margin:16px 0;padding:4px;background:#e6e5d9;border-radius:15px}
+.modes button{min-height:44px;border:0;background:none;padding:6px;gap:6px}
+.modes [aria-pressed=true]{background:var(--white);box-shadow:0 1px 5px #1c3e2921}
+.instrument{background:radial-gradient(ellipse at 50% 20%,#284b40,#122c26 88%);color:#fffae9;border-radius:24px;padding:18px 22px 14px;box-shadow:inset 0 0 0 1px #121f1b,0 5px 12px #172e2914;text-align:center;font-variant-numeric:tabular-nums}
+.instrument>.line:first-child,#hz{font:500 .84rem/1.5 ui-monospace,monospace;color:#d4e5da}
+#state{letter-spacing:.06em}
+#state:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#a7b9b3;margin-right:7px}
+#state.live:before{background:#97f4b0}
+#scale{position:relative;max-width:430px;margin:10px auto 0}
+#scale svg{display:block;width:100%}
+#needle{fill:#eeba74;transform-origin:160px 238px;opacity:.5}
+.active #needle{opacity:1}
+#note{display:block;margin-top:-12%;letter-spacing:-.04em;font:600 clamp(3.2rem,16vw,5.25rem)/1.08 system-ui}
+.good #note,.good~.feedback{color:#a7efba}
+.feedback{border-top:1px solid #ffffff36;margin-top:12px;padding-top:12px;font-weight:600;flex-wrap:wrap}
+#cents{font-variant-numeric:tabular-nums;color:#f4cd94}
+#progress{margin-top:4px;color:var(--muted);font-size:.9rem}
+#reset{border:none;background:none;min-height:44px;padding:5px;color:var(--green)}
+#strings{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+#strings button{flex:1 0 44px;min-height:52px;padding:5px 2px;position:relative;font-size:1.04rem}
+#strings [aria-pressed=true]{color:white;background:#225649;border-color:#225649}
+#strings .done:after{content:"✓";position:absolute;top:-7px;right:-2px;line-height:18px;width:18px;border-radius:50%;background:#b3ecc0;color:#113e2b;font-size:.8rem}
+#customNotes{font-size:1rem}
+.actions{grid-template-columns:1.6fr 1fr}
+.actions button,.primary{min-height:52px;padding:9px}
+.primary{background:var(--green);color:white;border:none;width:100%}
+.primary[aria-pressed=true],#listen[aria-pressed=true]{background:#8c4026;color:white}
+p{margin:10px 0;font-size:.93rem;color:var(--muted)}
+p:empty{display:none}
+#status{text-align:center}
+.settings{border-top:1px solid var(--line);margin-top:16px;padding-top:14px}
+label,summary{display:block;font-weight:600;font-size:.93rem;margin-bottom:5px}
+select,input:not([type=checkbox]){width:100%}
+.fields{grid-template-columns:minmax(0,1.6fr) minmax(100px,1fr);margin:14px 0}
+details{border-block:1px solid var(--line)}
+summary{display:list-item;padding:13px 0;margin:0;color:var(--green)}
+details .actions{margin-bottom:10px;grid-template-columns:1fr auto}
+.check{min-height:48px;margin:4px 0}
+input[type=checkbox]{flex:none;width:20px;min-height:20px;height:20px;margin:0}
+footer{margin-top:14px;padding-top:16px;border-top:1px solid var(--line);color:var(--muted);font-size:.84rem}
+footer .line,footer nav{flex-wrap:wrap;gap:0 14px}
+#tempoPanel,#chordPanel{max-width:490px;margin:auto;text-align:center}
+#tempoPanel .line,#chordPanel .line{margin:20px 0 10px}
+.line select{width:42%}
+h1{margin:24px 0 8px}
+.tempoNum{margin:20px auto}
+#tempoValue{font-size:4rem;font-weight:650;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.07em}
+#beats{display:flex;gap:6px;justify-content:center;margin:14px auto}
+#beats span{width:28px;height:22px;border-radius:6px;background:#d7d9ca}
+#beats .on{background:var(--green)}
+#beats .on:first-child{background:#a04c23}
+.tempoBtns{grid-template-columns:1fr 1fr 2.2fr 1fr 1fr;gap:5px}
+.tempoBtns button{padding:5px}
+#chordDraw{max-width:340px;margin:15px auto}
+.recording{border-bottom:1px solid var(--line);padding-bottom:10px}
+.fileActions{display:flex;gap:8px}
+.recording audio{width:100%}
+#timeline{max-height:230px;overflow:auto;overscroll-behavior:contain}
+#timeline button{width:100%;display:grid;grid-template-columns:1fr 1fr 1fr;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;font-variant-numeric:tabular-nums}
+#timeline button:focus-visible{outline-offset:-3px}
+#timeline button:hover{background:#e6e5d9}
+#timeline span:first-child{text-align:left;color:var(--green)}
+#timeline span:last-child{text-align:right;font-size:.85rem;font-weight:400}
+@media(min-width:620px){
+  main{padding:28px;max-width:610px}
+  .instrument{padding:24px 30px}
+  #strings button{min-height:60px}
+}
+@media(min-width:860px){
+  main{max-width:1040px;padding-top:5vh}
+  .modes{margin:25px 0}
+  #tunerPanel{display:grid;grid-template-columns:1.3fr 1fr;gap:clamp(28px,5vw,68px)}
+  .settings{border:0;margin:0;padding:4px 0}
+  .fields{margin:24px 0}
+  .actions button,.modes button{font-size:1.05rem}
+  footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+}
+@media(max-width:370px){
+  main{padding-inline:10px}
+  .modes svg{display:none}
+  .instrument{padding-inline:15px}
+  #strings{gap:4px}
+  .tempoBtns{grid-template-columns:44px 44px 1fr 44px 44px}
+  .actions button{font-size:.88rem;padding:6px}
+}
+@media(prefers-reduced-motion:no-preference){#needle{transition:transform 90ms linear}}
+@media(forced-colors:active){[aria-pressed=true],#beats .on{outline:3px solid Highlight}#needle{fill:Highlight}}

@@ -18,7 +18,7 @@ Before opening a pull request:
 
 1. Keep the change focused and preserve offline-only behavior.
 2. Do not add ads, analytics, tracking, accounts, or network permissions.
-3. Run `./tools/build.ps1 -AllowUnsigned` with JDK 17 and Android SDK Platform 37.
+3. Run `./tools/build.ps1 -AllowUnsigned` with JDK 17 and Android SDK 37.1. Install the NDK, Python and Blood versions listed in the [build instructions](README.md#build).
 4. Exercise changed audio/UI behavior on Android 8.0+.
 5. Update privacy, store, screenshot, and third-party notices when applicable.
 
@@ -28,10 +28,10 @@ Submit one reviewable change. Explain the problem, link the issue if there is on
 
 ## Review and AI-assisted work
 
-A human maintainer reviews external contributions and decides what merges. Passing checks alone is not approval. You are responsible for every line you submit, including AI-assisted changes: read the diff, run the relevant checks yourself and respond to review. Please do not send speculative bulk fixes or repeated variants of the same PR.
+Contributions require review and written acceptance by the copyright holder. Passing checks alone does not guarantee acceptance. You are responsible for every line you submit, including AI-assisted changes: read the diff, run the relevant checks yourself and respond to review. Please do not send speculative bulk fixes or repeated variants of the same PR.
 
 ## Security and licensing
 
 Report sensitive issues privately as described in [SECURITY.md](SECURITY.md).
 
-Use synthetic or public fixtures. Remove credentials, signing files and personal data from logs and screenshots. Only submit material you have the right to contribute under the repository’s applicable terms. The [MIT license](LICENSE) covers the project’s original work; third-party code and assets keep their own licenses and attribution.
+Do not commit passwords, API keys, local SDK paths, recordings or user data. Use synthetic or public fixtures. Remove credentials, signing files and personal data from logs and screenshots. Only submit material you have the right to contribute under the repository’s applicable terms. The [MIT license](LICENSE) covers the project’s original work; third-party code and assets keep their own licenses and attribution.

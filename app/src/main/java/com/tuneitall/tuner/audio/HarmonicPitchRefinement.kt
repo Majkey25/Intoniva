@@ -111,7 +111,38 @@ internal fun fillHarmonicProjections(
     projections: DoubleArray,
 ) {
     val omega = 2.0 * PI * frequency
-    // Reverse Goertzel preserves phase relative to start; paired recurrences share each sample.
+    // The three-partial refinement runs for each frequency probe. Share one sample
+    // load across all three reverse Goertzel recurrences, keeping phase relative to start.
+    if (harmonics == 3) {
+        val c1 = cos(omega)
+        val c2 = cos(2 * omega)
+        val c3 = cos(3 * omega)
+        var a1 = 0.0
+        var a2 = 0.0
+        var a3 = 0.0
+        var b1 = 0.0
+        var b2 = 0.0
+        var b3 = 0.0
+        for (index in samples.lastIndex downTo start) {
+            val value = samples[index] - mean
+            val next1 = value + 2 * c1 * a1 - b1
+            val next2 = value + 2 * c2 * a2 - b2
+            val next3 = value + 2 * c3 * a3 - b3
+            b1 = a1
+            b2 = a2
+            b3 = a3
+            a1 = next1
+            a2 = next2
+            a3 = next3
+        }
+        projections[0] = a1 - c1 * b1
+        projections[1] = sin(omega) * b1
+        projections[2] = a2 - c2 * b2
+        projections[3] = sin(2 * omega) * b2
+        projections[4] = a3 - c3 * b3
+        projections[5] = sin(3 * omega) * b3
+        return
+    }
     for (harmonic in 1 until harmonics step 2) {
         val firstCosine = cos(harmonic * omega)
         val secondCosine = cos((harmonic + 1) * omega)

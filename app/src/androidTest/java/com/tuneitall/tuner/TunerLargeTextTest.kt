@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -28,6 +29,7 @@ import com.tuneitall.tuner.model.MidiNote
 import com.tuneitall.tuner.model.ReferencePitch
 import com.tuneitall.tuner.model.TuningCatalog
 import com.tuneitall.tuner.storage.NoteNotation
+import com.tuneitall.tuner.tuner.StringMatch
 import com.tuneitall.tuner.tuner.TunerMode
 import com.tuneitall.tuner.tuner.TunerReading
 import com.tuneitall.tuner.ui.TunerScreen
@@ -51,12 +53,12 @@ class TunerLargeTextTest {
     fun combinedSystemAndAppTextScaleKeepsEveryStatusLabelVisible() {
         compose.setContent { CompactLargeTextTuner(state(), ThemeFont.SYSTEM) }
 
-        compose.onNodeWithTag("tuner_status_tuning").assertTextEquals("Standard E")
-        compose.onNodeWithTag("tuner_status_mode").assertTextEquals(context.getString(R.string.mode_manual))
+        compose.onNodeWithTag("tuner_frequency").assertTextEquals(context.getString(R.string.no_frequency))
+        compose.onNodeWithTag("tuner_direction").assertTextEquals(context.getString(R.string.guide_paused))
         compose.onNodeWithTag("tuner_status_reference").assertTextEquals(
             context.getString(R.string.reference_pitch_value, 440.0),
         )
-        listOf("tuner_status_tuning", "tuner_status_mode", "tuner_status_reference").forEach { tag ->
+        listOf("tuner_frequency", "tuner_direction", "tuner_status_reference").forEach { tag ->
             val result = textLayout(tag)
             assertEquals(2.6f, result.layoutInput.density.fontScale, 0.001f)
             assertFullyLaidOut(tag, result)
@@ -78,6 +80,31 @@ class TunerLargeTextTest {
                 assertTrue(getResults(results))
             }
             assertFullyLaidOut("mode_selector $label", results.single())
+        }
+    }
+
+    @Test
+    fun largeCheckedPegsAndLiveDirectionKeepTheirLabels() {
+        var layout by mutableStateOf(HeadstockLayout.SPLIT_3_3)
+        val note = state().tuning.notesLowToHigh.first()
+        compose.setContent {
+            CompactLargeTextTuner(
+                state().copy(
+                    headstockLayout = layout,
+                    checkedStrings = setOf(0),
+                    reading = TunerReading(note, note, 81.9, -11.0, false, StringMatch.KNOWN),
+                    listening = true,
+                ),
+                ThemeFont.SYSTEM,
+            )
+        }
+        for (tag in listOf("tuner_frequency", "tuner_direction")) assertFullyLaidOut(tag, textLayout(tag))
+        for (shape in listOf(HeadstockLayout.SPLIT_3_3, HeadstockLayout.INLINE_6)) {
+            compose.runOnIdle { layout = shape }
+            for (tag in listOf("headstock_note_6", "headstock_number_6")) {
+                compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollTo()
+                assertFullyLaidOut(tag, textLayout(tag))
+            }
         }
     }
 
@@ -135,7 +162,11 @@ class TunerLargeTextTest {
     }
 
     private fun assertFullyLaidOut(tag: String, result: TextLayoutResult) {
-        assertFalse("$tag omitted or clipped text: ${result.layoutInput.text}", result.hasVisualOverflow)
+        assertFalse(
+            "$tag omitted or clipped text: ${result.layoutInput.text}, size ${result.size}, " +
+                "paragraph ${result.multiParagraph.width} x ${result.multiParagraph.height}, ${result.layoutInput.constraints}",
+            result.hasVisualOverflow,
+        )
         repeat(result.lineCount) { line ->
             val lineWidth = result.getLineRight(line) - result.getLineLeft(line)
             assertTrue("$tag line $line is wider than its layout", lineWidth <= result.size.width + 1f)

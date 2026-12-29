@@ -1,0 +1,87 @@
+namespace intoniva
+
+// YIN with a fixed reference window. Remove the common offset before forming
+// energies so near-constant PCM does not lose its periodic component.
+@export("intoniva_difference")
+pub fn difference(samples: [f64], mut out: [f64], mut re: [f64], mut im: [f64], table: [f64]) -> i32 {
+    if out.len() < 2 || out.len() - 1 > samples.len() / 2 { return 0 }
+    let length = samples.len() - (out.len() - 1)
+    out[0] = 0.0
+    if re.len() == 0 {
+        for lag in 1..out.len() {
+            let total: f64 = 0.0
+            for j in 0..length {
+                let delta = samples[j] - samples[j+lag]
+                total += delta * delta
+            }
+            out[lag] = total
+        }
+        return 1
+    }
+    let n = re.len()
+    if !valid_fft(n, im.len()) || n < samples.len() { return 0 }
+    let offset = samples[0]
+    let energy: f64 = 0.0
+    for i in 0..n {
+        let value = if i < samples.len() { samples[i] - offset } else { 0.0 }
+        im[i] = value
+        re[i] = if i < length { value } else { 0.0 }
+        if i < length { energy += value * value }
+    }
+    if transform(mut re, mut im, table) != 1 { return 0 }
+    // Recover both real spectra from the packed transform and conjugate for inversion.
+    for i in 0..=(n / 2) {
+        let mirror = (n - i) % n
+        let ar = (re[i] + re[mirror]) / 2.0
+        let ai = (im[i] - im[mirror]) / 2.0
+        let br = (im[i] + im[mirror]) / 2.0
+        let bi = (re[mirror] - re[i]) / 2.0
+        let real = ar * br + ai * bi
+        let imaginary = ai * br - ar * bi
+        re[i] = real
+        im[i] = imaginary
+        re[mirror] = real
+        im[mirror] = -imaginary
+    }
+    if transform(mut re, mut im, table) != 1 { return 0 }
+    let shifted = energy
+    for lag in 1..out.len() {
+        let leaving = samples[lag - 1] - offset
+        let entering = samples[length + lag - 1] - offset
+        shifted += entering * entering - leaving * leaving
+        out[lag] = std.f64.max(0.0, energy + shifted - 2.0 * re[lag] / n.to_f64())
+    }
+    1
+}
+
+// The web tuner needs only the first trough. The host supplies the same
+// decimated f32 samples as its offline JS fallback.
+@export("intoniva_pitch")
+pub fn pitch(samples: [f32], rate: f64, low: u32, high: u32) -> f64 {
+    let hi = high.to_u64()
+    if hi < 2 || low >= high || samples.len() <= hi * 2 || !(rate > 0.0) { return 0.0 }
+    let win = samples.len() - hi - 1
+    let total: f64 = 0.0
+    let left: f64 = 0.0
+    let middle: f64 = 0.0
+    let previous: f64 = 1.0
+    for lag in 1..=hi {
+        let error: f64 = 0.0
+        for j in 0..win {
+            let delta = samples[j].to_f64() - samples[j+lag].to_f64()
+            error += delta * delta
+        }
+        total += error
+        let normalized = if total > 0.0 { error * lag.to_f64() / total } else { 1.0 }
+        if lag > low.to_u64() && previous < 0.15 && normalized >= previous {
+            let den = left - 2.0 * middle + error
+            let offset = if den == 0.0 { 0.0 } else { std.f64.clamp(0.5 * (left - error) / den, -0.5, 0.5) }
+            let hz = rate / ((lag - 1).to_f64() + offset)
+            return if hz >= 21.0 && hz <= 1100.0 { hz } else { 0.0 }
+        }
+        previous = normalized
+        left = middle
+        middle = error
+    }
+    0.0
+}
