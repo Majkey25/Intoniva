@@ -62,6 +62,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          problem-matcher: true
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-provider: basic
@@ -104,6 +105,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          problem-matcher: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
@@ -161,6 +163,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          problem-matcher: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.build.outputs.artifact_id }}
@@ -253,6 +256,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          problem-matcher: true
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.sign.outputs.artifact_id }}
