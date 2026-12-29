@@ -1,6 +1,6 @@
 # Security policy
 
-The latest Intoniva `0.3.x` prerelease is the only supported line.
+The supported Intoniva line is `0.4.x`. Use the latest stable release.
 
 Do not disclose a vulnerability in a public issue. After the repository is
 published, use its private GitHub Security Advisory form. Include the affected
@@ -36,6 +36,10 @@ Before enabling this workflow, the repository owner must:
   in `play-signing`; put `TUNEITALL_PREVIEW_KEYSTORE_BASE64` only in
   `preview-signing`. Remove their repository/organization-scoped copies after
   confirming the environment copies. Never commit or print key material.
+- Store `RELEASE_POLICY_TOKEN` only in those three protected environments.
+  Limit it to this repository with `Administration: read` and `Actions: read`.
+  Policy checks use it only in their own step. Build, signing and publication
+  commands must not receive this token. Do not reuse an owner token or grant write access.
 - Check the immutable SHA and unsigned artifact digests before signing;
   check the signed provenance before publication.
 

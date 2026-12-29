@@ -1,11 +1,16 @@
 package com.tuneitall.tuner
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
+import android.app.UiAutomation
 import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -16,6 +21,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,6 +41,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -48,6 +55,9 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
@@ -57,6 +67,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.core.view.WindowCompat
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import com.tuneitall.tuner.audio.DetectionSensitivity
 import com.tuneitall.tuner.audio.AudioInputCapabilities
 import com.tuneitall.tuner.audio.AudioInputSource
@@ -64,6 +75,9 @@ import com.tuneitall.tuner.audio.MetronomePlayer
 import com.tuneitall.tuner.audio.ResponseMode
 import com.tuneitall.tuner.audio.TunerAudioSettings
 import com.tuneitall.tuner.audio.TunerProfile
+import com.tuneitall.tuner.autoscroll.AutoScrollAccessibilityService
+import com.tuneitall.tuner.autoscroll.AutoScrollOverlayService
+import com.tuneitall.tuner.autoscroll.AutoScrollPermissionState
 import com.tuneitall.tuner.model.HeadstockLayout
 import com.tuneitall.tuner.model.MidiNote
 import com.tuneitall.tuner.model.ReferencePitch
@@ -101,6 +115,8 @@ import com.tuneitall.tuner.ui.components.CentsRail
 import com.tuneitall.tuner.ui.components.Headstock
 import com.tuneitall.tuner.ui.theme.TuneItAllTheme
 import com.tuneitall.tuner.ui.theme.ThemeMode
+import com.tuneitall.tuner.ui.theme.AppearanceSettings
+import com.tuneitall.tuner.ui.theme.ThemePalette
 import com.tuneitall.tuner.ui.theme.resolveDarkTheme
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
@@ -110,6 +126,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -604,6 +621,58 @@ class TuneItAllFlowTest {
     }
 
     @Test
+    fun floatingIconsOpenDirectlyAndCanBeDismissedWithoutStartingGestures() {
+        check(context.packageName.endsWith(".qa"))
+        assumeTrue(AutoScrollPermissionState.canDrawOverlays(context) &&
+            AutoScrollPermissionState.isAccessibilityEnabled(context))
+        val automation = InstrumentationRegistry.getInstrumentation()
+            .getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        val info = automation.serviceInfo
+        val originalFlags = info.flags
+        fun control(description: Int): AccessibilityNodeInfo? {
+            val label = context.getString(description)
+            return automation.windows.asSequence().mapNotNull { it.root }
+                .filter { it.packageName == context.packageName }
+                .flatMap { it.findAccessibilityNodeInfosByText(label) }
+                .firstOrNull { it.isVisibleToUser && it.contentDescription == label }
+        }
+        try {
+            automation.serviceInfo = info.apply {
+                flags = originalFlags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            val viewModel = TunerViewModel(ApplicationProvider.getApplicationContext())
+            composeRule.setContent {
+                TuneItAllTheme {
+                    TuneItAllApp(state(), viewModel, {}, {}, AppLanguage.SYSTEM, {})
+                }
+            }
+            repeat(2) { attempt ->
+                composeRule.onNodeWithTag("bottom_item_auto_scroll").performClick()
+                val action = composeRule.onNodeWithTag("auto_scroll_show_controls").performScrollTo()
+                action.assertTextEquals(context.getString(R.string.auto_scroll_show_controls)).performClick()
+                composeRule.waitUntil(5_000) { control(R.string.auto_scroll_start) != null }
+                assertFalse(AutoScrollAccessibilityService.state.value.running)
+                action.assertTextEquals(context.getString(R.string.auto_scroll_close_controls))
+                if (attempt == 0) {
+                    assertTrue(requireNotNull(control(R.string.auto_scroll_start))
+                        .performAction(AccessibilityNodeInfo.ACTION_DISMISS))
+                } else {
+                    action.performClick()
+                }
+                composeRule.waitUntil(5_000) {
+                    !AutoScrollOverlayService.visible.value && control(R.string.auto_scroll_start) == null
+                }
+                assertFalse(AutoScrollAccessibilityService.state.value.running)
+                composeRule.onNodeWithTag("bottom_item_chords").performClick()
+            }
+        } finally {
+            automation.serviceInfo = info.apply { flags = originalFlags }
+            context.stopService(Intent(context, AutoScrollOverlayService::class.java))
+            composeRule.waitUntil(5_000) { !AutoScrollOverlayService.visible.value }
+        }
+    }
+
+    @Test
     fun appShellNavigatesAllDestinationsAndReturnsSettingsToItsSource() {
         val viewModel = TunerViewModel(ApplicationProvider.getApplicationContext())
         composeRule.setContent {
@@ -792,8 +861,11 @@ class TuneItAllFlowTest {
             assertEquals(Color(0xFFD4EBD7), selectedContainer)
             assertEquals(Color(0xFFD4EBD7), primaryFixed)
         }
-        composeRule.onNodeWithText("Dark").performClick()
-        composeRule.onNodeWithText("Dark").assertIsSelected()
+        composeRule.onNodeWithTag("settings_appearance").performScrollTo().performClick()
+        // The section header repeats the current choice, so match the option itself.
+        val darkOption = composeRule.onNode(hasText("Dark") and isSelectable())
+        darkOption.performScrollTo().performClick()
+        darkOption.assertIsSelected()
         composeRule.runOnIdle {
             assertEquals(ThemeMode.DARK, UserPreferences(context).themeMode)
             assertEquals(Color(0xFF101010), background)
@@ -921,8 +993,8 @@ class TuneItAllFlowTest {
             textColor("detected_note_accidental"),
             textColor("detected_note_octave"),
             textColor("signed_cents"),
-            textColor("tuner_status_tuning"),
-            textColor("tuner_status_mode"),
+            textColor("tuner_frequency"),
+            textColor("tuner_direction"),
             textColor("tuner_status_reference"),
         ).toMutableList()
         var instructionColor = Color.Unspecified
@@ -1035,7 +1107,7 @@ class TuneItAllFlowTest {
             }
         }
 
-        composeRule.onNodeWithText("☆").performClick()
+        composeRule.onNodeWithTag("favorite_${tuning.id}").performClick()
         assertEquals(tuning.id, favoriteId)
         composeRule.onNodeWithText("Standard E").performClick()
         assertEquals(tuning, selected)
@@ -1068,6 +1140,25 @@ class TuneItAllFlowTest {
         assertTrue(favoriteTop < otherTop)
         composeRule.onNodeWithTag("tuning_filter_bass").performClick()
         composeRule.onNodeWithTag("tuning_item_bass-5-standard").assertIsDisplayed()
+    }
+
+    @Test
+    fun tuningSearchAcceptsNotesAndRecoversFromEmptyResults() {
+        composeRule.setContent {
+            TuneItAllTheme {
+                TuningLibraryScreen(
+                    presets = listOf(standardTuning(), requireNotNull(TuningCatalog.byId("guitar-6-drop-d"))),
+                    favoriteIds = emptySet(), notation = NoteNotation.FLATS,
+                    onSelect = {}, onToggleFavorite = {}, onCreateCustom = {}, onBack = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("tuning_search").performTextReplacement("D A D G B E")
+        composeRule.onNodeWithTag("tuning_item_guitar-6-drop-d").assertExists()
+        composeRule.onNodeWithTag("tuning_item_guitar-6-standard").assertDoesNotExist()
+        composeRule.onNodeWithTag("tuning_search").performTextReplacement("unknown")
+        composeRule.onNodeWithTag("reset_tuning_filters").performScrollTo().performClick()
+        composeRule.onNodeWithTag("tuning_item_guitar-6-standard").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -1186,6 +1277,72 @@ class TuneItAllFlowTest {
     }
 
     @Test
+    fun settingsSectionsStayReachableAfterScrollingAtLargeText() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(context.resources.displayMetrics.density, 1.5f)) {
+                TuneItAllTheme {
+                    Box(Modifier.requiredSize(width = 320.dp, height = 520.dp)) {
+                        SettingsScreen(
+                            state = state(), initialSection = SettingsSection.TUNER,
+                            onThemeModeChanged = {}, onReferencePitchChanged = {}, onNotationChanged = {},
+                            onLayoutChanged = {}, onAudioSettingsChanged = {}, onOpenAbout = {},
+                            onSupport = {}, onBack = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithTag("settings_reference_pitch").performClick()
+        composeRule.onNode(hasSetTextAction()).performTextReplacement("445.0")
+        composeRule.onNodeWithText(context.getString(R.string.reset_audio_settings)).performScrollTo().assertIsDisplayed()
+        SettingsSection.entries.forEach { section ->
+            composeRule.onNodeWithTag("settings_section_${section.name.lowercase()}").assertIsDisplayed()
+        }
+        composeRule.onNodeWithTag("settings_section_general").performClick()
+        composeRule.onNodeWithTag("settings_language").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_section_metronome").performClick().assertIsSelected()
+        composeRule.onNodeWithTag("settings_section_tuner").performClick()
+        composeRule.onNodeWithText(context.getString(R.string.reset_audio_settings)).assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_reference_pitch").performScrollTo()
+        composeRule.onNode(hasSetTextAction()).assert(hasText("445.0"))
+    }
+
+    @Test
+    fun settingsTabsKeepTheirBackgroundPlaneWithInvertedCustomSurfaces() {
+        val appearance = AppearanceSettings(lightTheme = ThemePalette.CUSTOM,
+            customLight = AppearanceSettings().customLight.copy(background = 0, surface = 0xFFFFFF, accent = 0xFFFFFF))
+        composeRule.setContent {
+            TuneItAllTheme(false, appearance) {
+                SettingsScreen(
+                    state = state().copy(appearance = appearance), onThemeModeChanged = {},
+                    onReferencePitchChanged = {}, onNotationChanged = {}, onLayoutChanged = {},
+                    onAudioSettingsChanged = {}, onOpenAbout = {}, onSupport = {}, onBack = {},
+                )
+            }
+        }
+        val bitmap = composeRule.onNodeWithTag("settings_sections").captureToImage().asAndroidBitmap()
+        assertEquals(android.graphics.Color.BLACK, bitmap.getPixel(0, 0))
+        composeRule.onNodeWithTag("settings_section_general").assertIsSelected()
+    }
+
+    @Test
+    fun tuningSelectorAnnouncesWhetherItsMenuIsExpanded() {
+        composeRule.setContent {
+            TuneItAllTheme {
+                com.tuneitall.tuner.ui.TuningSelector(listOf(standardTuning()), standardTuning().id, {})
+            }
+        }
+        composeRule.onNodeWithTag("chord_tuning_selector")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, context.getString(R.string.section_collapsed)))
+            .performClick()
+        composeRule.onNodeWithTag("chord_tuning_selector")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, context.getString(R.string.section_expanded)))
+        composeRule.onNodeWithTag("chord_tuning_${standardTuning().id}").performClick()
+        composeRule.onNodeWithTag("chord_tuning_selector")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, context.getString(R.string.section_collapsed)))
+    }
+
+    @Test
     fun settingsAccepts444RejectsInvalidAndRequiresExtremeConfirmation() {
         var applied: ReferencePitch? = null
         val restoration = StateRestorationTester(composeRule)
@@ -1213,16 +1370,16 @@ class TuneItAllFlowTest {
 
         val input = composeRule.onNode(hasSetTextAction())
         input.performTextClearance()
-        input.performTextInput("444.0")
+        input.performTextInput("444.25")
         composeRule.onNodeWithTag("settings_reference_pitch").performScrollTo().performClick()
         composeRule.onNode(hasSetTextAction()).assertDoesNotExist()
         composeRule.onNodeWithTag("settings_reference_pitch").performClick()
         restoration.emulateSavedInstanceStateRestore()
         composeRule.onNodeWithTag("settings_reference_pitch")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
-        input.performScrollTo().assert(hasText("444.0"))
+        input.performScrollTo().assert(hasText("444.25"))
         composeRule.onNodeWithText("Apply").performScrollTo().assertIsEnabled().performClick()
-        assertEquals(444.0, applied?.hertz ?: 0.0, 0.0)
+        assertEquals(444.25, applied?.hertz ?: 0.0, 0.0)
 
         input.performTextClearance()
         input.performTextInput("400.0")
@@ -1236,7 +1393,7 @@ class TuneItAllFlowTest {
         composeRule.onNodeWithText("Confirm value").performScrollTo().performClick()
         assertEquals(420.0, applied?.hertz ?: 0.0, 0.0)
         composeRule.onNodeWithText(context.getString(R.string.reset_440)).performScrollTo().performClick()
-        input.performScrollTo().assert(hasText("440.0"))
+        input.performScrollTo().assert(hasText("440.00"))
         assertEquals(440.0, applied?.hertz ?: 0.0, 0.0)
     }
 
@@ -1334,6 +1491,12 @@ class TuneItAllFlowTest {
             )
         }
         composeRule.onNodeWithText("Active input: Raw").performScrollTo().assertIsDisplayed()
+        composeRule.runOnIdle {
+            currentState = currentState.copy(
+                audioInputCapabilities = currentState.audioInputCapabilities.copy(activeSource = AudioInputSource.AUTO),
+            )
+        }
+        composeRule.onNodeWithText("Active input: Device microphone").performScrollTo().assertIsDisplayed()
     }
 
     @Test
@@ -1341,6 +1504,14 @@ class TuneItAllFlowTest {
         val viewModel = TunerViewModel(ApplicationProvider.getApplicationContext())
         lateinit var backDispatcher: OnBackPressedDispatcher
         composeRule.setContent {
+            // Match MainActivity. The test host can otherwise pan the whole window above the keyboard.
+            val window = requireNotNull(LocalActivity.current).window
+            DisposableEffect(window) {
+                val previous = window.attributes.softInputMode
+                @Suppress("DEPRECATION")
+                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                onDispose { window.setSoftInputMode(previous) }
+            }
             backDispatcher = requireNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
             val currentState by viewModel.uiState.collectAsState()
             TuneItAllTheme {
@@ -1376,7 +1547,7 @@ class TuneItAllFlowTest {
                 performTextClearance()
                 performTextInput("D1")
             }
-        composeRule.onNodeWithTag("back_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("back_button").assertIsDisplayed().performClick()
         composeRule.onNodeWithText(context.getString(R.string.tuning_library)).assertIsDisplayed()
         composeRule.onNodeWithText(createLabel).performClick()
         assertDefaultDraft()
@@ -1684,38 +1855,40 @@ class TuneItAllFlowTest {
         val note = MidiNote(40)
         composeRule.setContent {
             TuneItAllTheme {
-                TunerScreen(
-                    state = state().copy(
-                        reading = TunerReading(note, note, 82.41, 2.0, inTune = false),
-                    ),
-                    onModeSelected = {},
-                    onStringSelected = {},
-                    onToggleFavorite = {},
-                    onOpenLibrary = {},
-                    onOpenSettings = {},
-                    onOpenApplicationSettings = {},
-                )
+                Box(Modifier.requiredSize(width = 360.dp, height = 720.dp)) {
+                    TunerScreen(
+                        state = state().copy(
+                            reading = TunerReading(note, note, 82.41, 2.0, inTune = false),
+                        ),
+                        onModeSelected = {},
+                        onStringSelected = {},
+                        onToggleFavorite = {},
+                        onOpenLibrary = {},
+                        onOpenSettings = {},
+                        onOpenApplicationSettings = {},
+                    )
+                }
             }
         }
 
-        val tuning = composeRule.onNodeWithTag("tuner_status_tuning")
-            .assertTextEquals("Standard E")
+        val frequency = composeRule.onNodeWithTag("tuner_frequency")
+            .assertTextEquals(context.getString(R.string.measured_frequency, 82.41))
             .fetchSemanticsNode().boundsInRoot
-        val mode = composeRule.onNodeWithTag("tuner_status_mode")
-            .assertTextEquals("Auto")
+        val direction = composeRule.onNodeWithTag("tuner_direction")
+            .assertTextEquals(context.getString(R.string.guide_hold))
             .fetchSemanticsNode().boundsInRoot
         val reference = composeRule.onNodeWithTag("tuner_status_reference")
-            .assertTextEquals("A4 = 440.0 Hz")
+            .assertTextEquals(context.getString(R.string.reference_pitch_value, 440.0))
             .fetchSemanticsNode().boundsInRoot
         val noteBounds = composeRule.onNodeWithTag("detected_note").fetchSemanticsNode().boundsInRoot
         val cents = composeRule.onNodeWithTag("signed_cents").fetchSemanticsNode().boundsInRoot
         val ruler = composeRule.onNodeWithTag("cents_ruler").fetchSemanticsNode().boundsInRoot
         val headstock = composeRule.onNodeWithTag("headstock").fetchSemanticsNode().boundsInRoot
 
-        assertTrue(tuning.right <= mode.left)
-        assertTrue(mode.right <= reference.left)
-        assertTrue(tuning.top < noteBounds.top)
-        assertTrue(noteBounds.bottom <= cents.top)
+        assertTrue(frequency.right <= reference.left)
+        assertTrue(frequency.top < noteBounds.top)
+        assertTrue(noteBounds.bottom <= direction.top)
+        assertTrue(direction.bottom <= cents.top)
         assertTrue(cents.bottom <= ruler.top)
         assertTrue(ruler.bottom <= headstock.top)
     }
@@ -1782,7 +1955,7 @@ class TuneItAllFlowTest {
             }
         }
 
-        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val headstock = composeRule.onNodeWithTag("headstock").fetchSemanticsNode().boundsInRoot
         val strings = listOf("E2", "A2", "D3", "G3", "B3", "E4").mapIndexed { index, note ->
             composeRule.onNodeWithContentDescription("String ${6 - index} $note")
                 .fetchSemanticsNode().boundsInRoot
@@ -1792,8 +1965,8 @@ class TuneItAllFlowTest {
             assertTrue(bounds.width / context.resources.displayMetrics.density >= 48f)
             assertTrue(bounds.height / context.resources.displayMetrics.density >= 48f)
         }
-        strings.take(3).forEach { assertTrue(it.center.x < root.center.x) }
-        strings.takeLast(3).forEach { assertTrue(it.center.x > root.center.x) }
+        strings.take(3).forEach { assertTrue(it.center.x < headstock.center.x) }
+        strings.takeLast(3).forEach { assertTrue(it.center.x > headstock.center.x) }
         assertTrue(strings[2].top < strings[1].top)
         assertTrue(strings[1].top < strings[0].top)
         assertTrue(strings[3].top < strings[4].top)
@@ -1863,7 +2036,7 @@ class TuneItAllFlowTest {
         composeRule.onNodeWithTag("detected_note").assertIsDisplayed()
         composeRule.onNodeWithTag("cents_ruler").assertIsDisplayed()
         composeRule.onNodeWithTag("bottom_item_tuner", useUnmergedTree = true).assertIsDisplayed()
-        listOf("tuner_status_tuning", "tuner_status_mode", "tuner_status_reference", "signed_cents")
+        listOf("tuner_frequency", "tuner_direction", "tuner_status_reference", "signed_cents")
             .forEach { tag ->
                 composeRule.onNodeWithTag(tag, useUnmergedTree = true)
                     .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { getResults ->
@@ -2029,15 +2202,17 @@ class TuneItAllFlowTest {
     fun settingsActionIsAboveTheModeSelector() {
         composeRule.setContent {
             TuneItAllTheme {
-                TunerScreen(
-                    state = state(),
-                    onModeSelected = {},
-                    onStringSelected = {},
-                    onToggleFavorite = {},
-                    onOpenLibrary = {},
-                    onOpenSettings = {},
-                    onOpenApplicationSettings = {},
-                )
+                Box(Modifier.requiredSize(width = 360.dp, height = 720.dp)) {
+                    TunerScreen(
+                        state = state(),
+                        onModeSelected = {},
+                        onStringSelected = {},
+                        onToggleFavorite = {},
+                        onOpenLibrary = {},
+                        onOpenSettings = {},
+                        onOpenApplicationSettings = {},
+                    )
+                }
             }
         }
 

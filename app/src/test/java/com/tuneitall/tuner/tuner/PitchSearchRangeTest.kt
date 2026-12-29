@@ -28,6 +28,31 @@ class PitchSearchRangeTest {
     }
 
     @Test
+    fun `a string can be heard at its old note after a tuning change`() {
+        val lowered = requireNotNull(TuningCatalog.byId("guitar-6-standard-c"))
+        val highE = MusicMath.frequency(MidiNote(64), reference)
+
+        assertTrue(highE > pitchSearchRange(TunerMode.AUTO, lowered, 0, reference).maxHertz)
+        for (mode in listOf(TunerMode.AUTO, TunerMode.MANUAL)) {
+            val range = pitchSearchRange(mode, lowered, selectedString = 5, reference, standard.notesLowToHigh)
+            assertTrue(highE in range.minHertz..range.maxHertz, "$mode excludes the untouched high E: $range")
+        }
+    }
+
+    @Test
+    fun `an unsure string can be heard anywhere a retune could have left it`() {
+        for (mode in listOf(TunerMode.AUTO, TunerMode.MANUAL)) {
+            for ((string, target) in standard.notesLowToHigh.withIndex()) {
+                val range = pitchSearchRange(mode, standard, string, reference, startNotes = null, setOf(string))
+                for (offset in listOf(-MAX_RETUNE_SEMITONES, MAX_RETUNE_SEMITONES)) {
+                    val hertz = MusicMath.frequency(MidiNote(target.value + offset), reference)
+                    assertTrue(hertz in range.minHertz..range.maxHertz, "$mode excludes $offset from string $string")
+                }
+            }
+        }
+    }
+
+    @Test
     fun `chromatic detection keeps the complete supported range`() {
         assertEquals(PitchSearchRange(27.0, 4_300.0), pitchSearchRange(TunerMode.CHROMATIC, standard, 0, reference))
     }

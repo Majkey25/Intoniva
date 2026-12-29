@@ -6,7 +6,10 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.os.UserManager
 import android.util.Log
+import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
+import android.view.inspector.WindowInspector
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,8 +26,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tuneitall.tuner.autoscroll.AutoScrollAccessibilityService
+import com.tuneitall.tuner.autoscroll.AutoScrollOverlayService
 import com.tuneitall.tuner.autoscroll.AutoScrollPermissionState
 import com.tuneitall.tuner.autoscroll.AutoScrollPreferences
 import com.tuneitall.tuner.ui.AutoScrollRoute
@@ -118,6 +123,91 @@ class AutoScrollStateTest {
     }
 
     @Test
+    @SdkSuppress(minSdkVersion = 29)
+    fun floatingIconsFormARowAtTheTopAndReturnToAColumnBelowIt() {
+        // Moving the window requires the two permissions, but never dispatches a swipe.
+        assumeTrue(AutoScrollPermissionState.canDrawOverlays(context) &&
+            AutoScrollPermissionState.isAccessibilityEnabled(context))
+        showScrollFixture()
+        try {
+            compose.runOnIdle { AutoScrollOverlayService.show(context) }
+            compose.waitUntil(5_000) { AutoScrollOverlayService.visible.value }
+            val toggle = compose.runOnIdle {
+                WindowInspector.getGlobalWindowViews().firstNotNullOf { it.findViewById<View>(R.id.autoScrollStartStop) }
+            }
+            val minus = toggle.rootView.findViewById<View>(R.id.autoScrollMinus)
+            fun dragBy(dy: Float, dx: Float = 0f, end: Int = MotionEvent.ACTION_UP) {
+                compose.runOnUiThread {
+                    val origin = IntArray(2)
+                    toggle.getLocationOnScreen(origin)
+                    val startX = origin[0] + toggle.width / 2f
+                    val startY = origin[1] + toggle.height / 2f
+                    val down = SystemClock.uptimeMillis()
+                    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, end)) {
+                        val x = if (action == MotionEvent.ACTION_DOWN) startX else startX + dx
+                        val y = if (action == MotionEvent.ACTION_DOWN) startY else startY + dy
+                        val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0)
+                        try {
+                            assertTrue(toggle.dispatchTouchEvent(event))
+                        } finally {
+                            event.recycle()
+                        }
+                    }
+                }
+            }
+            val display = context.resources.displayMetrics
+            dragBy(-display.heightPixels.toFloat())
+            compose.waitUntil(5_000) { toggle.top == minus.top && toggle.left != minus.left }
+            dragBy(display.heightPixels / 2f, end = MotionEvent.ACTION_CANCEL)
+            compose.runOnIdle { assertEquals(toggle.top, minus.top) }
+            dragBy(60f * display.density)
+            compose.waitUntil(5_000) { toggle.left == minus.left && toggle.top < minus.top }
+            dragBy(0f, dx = -display.widthPixels * 0.8f)
+            compose.runOnIdle { assertTrue(toggle.top < minus.top) }
+            assertFalse(AutoScrollAccessibilityService.state.value.running)
+        } finally {
+            context.stopService(android.content.Intent(context, AutoScrollOverlayService::class.java))
+            compose.waitUntil(5_000) { !AutoScrollOverlayService.visible.value }
+        }
+    }
+
+    @Test
+    @SdkSuppress(minSdkVersion = 29)
+    fun floatingStopHandlesClicksAndInterruptedTouchesWithoutRestarting() {
+        activeGestureService()
+        val scroll = showScrollFixture()
+        try {
+            compose.runOnIdle { AutoScrollOverlayService.show(context) }
+            compose.waitUntil(5_000) { AutoScrollOverlayService.visible.value }
+            val toggle = compose.runOnIdle {
+                WindowInspector.getGlobalWindowViews().firstNotNullOf { it.findViewById<View>(R.id.autoScrollStartStop) }
+            }
+            compose.runOnUiThread { assertTrue(toggle.performClick()) }
+            compose.waitUntil(5_000) { scroll.value > 0 }
+            compose.runOnUiThread {
+                assertTrue(AutoScrollAccessibilityService.state.value.running)
+                assertTrue(toggle.performClick())
+                assertFalse(AutoScrollAccessibilityService.state.value.running)
+                assertTrue(toggle.performClick())
+                assertTrue(AutoScrollAccessibilityService.state.value.running)
+                val down = SystemClock.uptimeMillis()
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                    val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, 12f, 12f, 0)
+                    try {
+                        assertTrue(toggle.dispatchTouchEvent(event))
+                        assertFalse(AutoScrollAccessibilityService.state.value.running)
+                    } finally {
+                        event.recycle()
+                    }
+                }
+            }
+        } finally {
+            context.stopService(android.content.Intent(context, AutoScrollOverlayService::class.java))
+            compose.waitUntil(5_000) { !AutoScrollOverlayService.visible.value }
+        }
+    }
+
+    @Test
     fun gestureSpeedsScrollLocalTextAndStopAfterSettling() {
         val service = activeGestureService()
         val scroll = showScrollFixture()
@@ -129,7 +219,8 @@ class AutoScrollStateTest {
                 AutoScrollAccessibilityService.updateSpeed(level)
             }
             SystemClock.sleep(GESTURE_SETTLE_MS)
-            val before = compose.runOnUiThread { scroll.value }
+            // Android dispatches real gestures while the Compose test clock is idle.
+            val before = compose.runOnIdle { scroll.value }
             Log.i(LOG_TAG, "speed=$level awaitingMovementFrom=$before")
             compose.waitUntil(timeoutMillis = 5_000L) { scroll.value > before }
             compose.runOnUiThread {
@@ -144,9 +235,9 @@ class AutoScrollStateTest {
             assertFalse(AutoScrollAccessibilityService.state.value.running)
         }
         SystemClock.sleep(GESTURE_SETTLE_MS)
-        val settled = compose.runOnUiThread { scroll.value }
+        val settled = compose.runOnIdle { scroll.value }
         SystemClock.sleep(GESTURE_SETTLE_MS)
-        compose.runOnUiThread {
+        compose.runOnIdle {
             assertEquals("A new batch moved content after Stop settled", settled, scroll.value)
             Log.i(LOG_TAG, "stoppedScroll=$settled laterScroll=${scroll.value}")
         }
@@ -162,9 +253,9 @@ class AutoScrollStateTest {
             assertTrue("Restart gesture was rejected", service.start(30))
         }
         compose.waitUntil(timeoutMillis = 5_000L) { scroll.value > 0 }
-        val first = compose.runOnUiThread { scroll.value }
+        val first = compose.runOnIdle { scroll.value }
         SystemClock.sleep(GESTURE_SETTLE_MS)
-        compose.runOnUiThread {
+        compose.runOnIdle {
             assertTrue("An old callback stopped the restarted run", AutoScrollAccessibilityService.state.value.running)
             assertTrue("The restarted run dispatched no further batch", scroll.value > first)
             Log.i(LOG_TAG, "restartFirstScroll=$first laterScroll=${scroll.value}")
@@ -211,9 +302,9 @@ class AutoScrollStateTest {
                     AutoScrollAccessibilityService.state.value.running,
                 )
             }
-            val settled = compose.runOnUiThread { scroll.value }
+            val settled = compose.runOnIdle { scroll.value }
             SystemClock.sleep(GESTURE_SETTLE_MS)
-            compose.runOnUiThread {
+            compose.runOnIdle {
                 assertEquals("A later batch moved content after permission revocation", settled, scroll.value)
             }
         } finally {

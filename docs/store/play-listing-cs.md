@@ -38,7 +38,7 @@ Funkce:
 - Offline analýza písní se samostatnými režimy Klasické akordy, Tóny a Power akordy
 - Běžné typy akordů, obraty a přesná nebo zjednodušená akustická aranžmá pro kytaru ve Standard E
 - Učení akordů, kvíz akordů a rozpoznávání jednotlivých tónů sluchem
-- Automatické posouvání s plovoucím Start, Stop, Skrýt a nastavením rychlosti
+- Plovoucí ikony pro spuštění a zastavení automatického posouvání i změnu rychlosti
 - Rozhraní podle systému, anglicky, česky, německy, francouzsky a španělsky
 
 Analýza skladby poskytuje odhady. Hutné mixy mohou být nejednoznačné; výsledky

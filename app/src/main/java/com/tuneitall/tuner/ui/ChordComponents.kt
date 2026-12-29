@@ -3,15 +3,18 @@ package com.tuneitall.tuner.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,8 +31,10 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -56,12 +61,17 @@ fun TuningSelector(
     require(tunings.isNotEmpty())
     var expanded by remember { mutableStateOf(false) }
     val selected = tunings.firstOrNull { it.id == selectedId } ?: tunings.first()
+    val menuState = stringResource(if (expanded) R.string.section_expanded else R.string.section_collapsed)
     Box(modifier) {
         OutlinedButton(
             onClick = { expanded = true },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("chord_tuning_selector"),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .semantics { stateDescription = menuState }.testTag("chord_tuning_selector"),
         ) {
-            Text("${instrumentName(selected.instrument)} · ${selected.name}")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("${instrumentName(selected.instrument)} · ${selected.name}", Modifier.weight(1f))
+                Icon(painterResource(R.drawable.ic_expand_more), null, Modifier.size(24.dp))
+            }
         }
         DropdownMenu(
             expanded = expanded,
@@ -100,10 +110,22 @@ fun ChordDiagram(
     val baseFret = voicing.baseFret
     val diagramScale = diagramHeight / CHORD_DIAGRAM_HEIGHT
     val diagramWidth = CHORD_DIAGRAM_WIDTH * diagramScale
-    val description = stringResource(
+    val fretsDescription = stringResource(
         R.string.chord_diagram_description,
         voicing.frets.joinToString { if (it < 0) "x" else it.toString() },
     )
+    val barres = remember(voicing) {
+        voicing.barres.flatMap { fret -> chordBarreSpans(voicing, fret).map { fret to it } }
+    }
+    val stringCount = voicing.frets.size
+    val fingering = voicing.fingers.mapIndexedNotNull { index, finger ->
+        if (finger > 0) stringResource(R.string.chord_string_finger, stringCount - index, finger) else null
+    }
+    val barreDescription = barres.map { (fret, strings) ->
+        stringResource(R.string.chord_barre_finger, voicing.fingers[strings.first],
+            stringCount - strings.first, stringCount - strings.last, fret)
+    }
+    val description = (listOf(fretsDescription) + fingering + barreDescription).joinToString(" ")
     val lineColor = LocalContentColor.current
     val accent = MaterialTheme.colorScheme.primary
     val fingerTextMeasurer = rememberTextMeasurer()
@@ -155,18 +177,16 @@ fun ChordDiagram(
                         StrokeCap.Round,
                     )
                 }
-                voicing.barres.forEach { barreFret ->
-                    chordBarreSpans(voicing, barreFret).forEach { strings ->
-                        val row = barreFret - baseFret
-                        val y = top + (row + 0.5f) * fretGap
-                        drawLine(
-                            accent,
-                            Offset(side + strings.first * stringGap, y),
-                            Offset(side + strings.last * stringGap, y),
-                            14.dp.toPx(),
-                            StrokeCap.Round,
-                        )
-                    }
+                barres.forEach { (barreFret, strings) ->
+                    val row = barreFret - baseFret
+                    val y = top + (row + 0.5f) * fretGap
+                    drawLine(
+                        accent,
+                        Offset(side + strings.first * stringGap, y),
+                        Offset(side + strings.last * stringGap, y),
+                        14.dp.toPx(),
+                        StrokeCap.Round,
+                    )
                 }
                 voicing.frets.forEachIndexed { string, fret ->
                     val x = side + string * stringGap

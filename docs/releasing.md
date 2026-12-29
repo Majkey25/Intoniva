@@ -23,6 +23,34 @@ Restrict `v*` tag creation, updates and deletion to the repository owner/admin.
 The owner authorizes releases; no independent reviewer is required. Signing
 credentials must not remain at repository or organization scope.
 
+## Policy-check authentication
+
+`GITHUB_TOKEN` cannot read the required branch-protection details. Set a dedicated
+`RELEASE_POLICY_TOKEN` in `play-signing`, `preview-signing` and `release-publication`.
+Limit a fine-grained token to `Majkey25/Intoniva` with `Administration: read` and
+`Actions: read`; leave all write permissions disabled. GitHub documents these
+requirements for [branch protection](https://docs.github.com/en/rest/branches/branch-protection#get-branch-protection)
+and [deployment environments](https://docs.github.com/en/rest/deployments/environments#get-an-environment).
+Create and enter the token through trusted GitHub or CLI secret-input controls,
+never chat, committed files or command arguments. Before expiry, replace all three
+environment copies. Missing or expired credentials must stop the workflow, not skip checks.
+
+## Stable GitHub APK
+
+1. Increment `versionCode`, set a stable `versionName` such as `0.3.0` and update
+   the changelogs. Run `./tools/build.ps1 -AllowUnsigned` and check the release
+   commit on protected `main` before pushing the matching annotated tag.
+2. The stable workflow prepares a draft with the Play bundle. Build the
+   installable GitHub APK separately from the same commit, without signing
+   credentials, using `./gradlew :app:assembleRelease -PdistributionChannel=github --no-daemon`.
+3. Verify the release policies, source, package, version, permissions, GitHub
+   channel and disabled debugging before signing. Sign the verified APK with
+   the release identity in isolation. Verify the certificate and compare all
+   payload entries before and after signing.
+4. Attach the release APK, its SHA-256 checksum and provenance to the draft.
+   Verify the assets, publish as the latest stable release and check the
+   downloaded files. Google Play submission is a separate step.
+
 ## Stable Play release
 
 1. Complete `docs/store/release-checklist.md`.

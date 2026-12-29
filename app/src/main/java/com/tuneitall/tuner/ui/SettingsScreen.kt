@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -19,20 +21,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -87,6 +94,7 @@ fun SettingsScreen(
     onOpenAppearance: () -> Unit = {},
 ) {
     var section by rememberSaveable(initialSection) { mutableStateOf(initialSection) }
+    val sectionState = rememberSaveableStateHolder()
     Column(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier
@@ -96,69 +104,69 @@ fun SettingsScreen(
             .testTag("settings_screen"),
     ) {
         SecondaryHeader(stringResource(R.string.settings), onBack)
-        Column(
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+        // Reserve the short landscape viewport for editing while the keyboard is open.
+        if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) SecondaryTabRow(
+            selectedTabIndex = section.ordinal,
+            containerColor = MaterialTheme.colorScheme.background,
+            contentColor = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.testTag("settings_sections"),
         ) {
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            SettingsSection.entries.forEach { candidate ->
+                Tab(
+                    selected = section == candidate,
+                    unselectedContentColor = mutedBackgroundColor(),
+                    onClick = { section = candidate },
+                    text = {
+                        Text(stringResource(when (candidate) {
+                            SettingsSection.GENERAL -> R.string.settings_general
+                            SettingsSection.TUNER -> R.string.settings_tuner
+                            SettingsSection.METRONOME -> R.string.settings_metronome
+                        }))
+                    },
+                    icon = {
+                        SettingIcon(when (candidate) {
+                            SettingsSection.GENERAL -> R.drawable.ic_settings
+                            SettingsSection.TUNER -> R.drawable.ic_notification
+                            SettingsSection.METRONOME -> R.drawable.ic_setting_timer
+                        })
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("settings_section_${candidate.name.lowercase()}"),
+                )
+            }
+        }
+        sectionState.SaveableStateProvider(section.name) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
             ) {
-                SettingsSection.entries.forEach { candidate ->
-                    FilterChip(
-                        selected = section == candidate,
-                        colors = currentPlaneChipColors(),
-                        onClick = { section = candidate },
-                        label = {
-                            Text(
-                                stringResource(
-                                    when (candidate) {
-                                        SettingsSection.GENERAL -> R.string.settings_general
-                                        SettingsSection.TUNER -> R.string.settings_tuner
-                                        SettingsSection.METRONOME -> R.string.settings_metronome
-                                    },
-                                ),
-                            )
-                        },
-                        leadingIcon = {
-                            SettingIcon(when (candidate) {
-                                SettingsSection.GENERAL -> R.drawable.ic_settings
-                                SettingsSection.TUNER -> R.drawable.ic_notification
-                                SettingsSection.METRONOME -> R.drawable.ic_setting_timer
-                            })
-                        },
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("settings_section_${candidate.name.lowercase()}"),
+                when (section) {
+                    SettingsSection.GENERAL -> GeneralSettings(
+                        state = state,
+                        appLanguage = appLanguage,
+                        onAppLanguageChanged = onAppLanguageChanged,
+                        onThemeModeChanged = onThemeModeChanged,
+                        onOpenAppearance = onOpenAppearance,
+                        onOpenAbout = onOpenAbout,
+                        onSupport = onSupport,
+                    )
+
+                    SettingsSection.TUNER -> {
+                        ReferencePitchSettings(state.referencePitch, onReferencePitchChanged)
+                        TunerDisplaySettings(state, onNotationChanged, onLayoutChanged)
+                        AudioSettings(state, onAudioSettingsChanged)
+                    }
+                    SettingsSection.METRONOME -> MetronomeSettingsControls(
+                        state = metronomeState,
+                        onNumeratorChange = onMetronomeNumeratorChanged,
+                        onDenominatorChange = onMetronomeDenominatorChanged,
+                        onSubdivisionChange = onMetronomeSubdivisionChanged,
+                        onAccentEveryChange = onMetronomeAccentChanged,
+                        onSoundChange = onMetronomeSoundChanged,
+                        onVolumeChange = onMetronomeVolumeChanged,
+                        onMutedChange = onMetronomeMutedChanged,
+                        onCountInChange = onMetronomeCountInChanged,
                     )
                 }
-            }
-            when (section) {
-                SettingsSection.GENERAL -> GeneralSettings(
-                    state = state,
-                    appLanguage = appLanguage,
-                    onAppLanguageChanged = onAppLanguageChanged,
-                    onThemeModeChanged = onThemeModeChanged,
-                    onOpenAppearance = onOpenAppearance,
-                    onOpenAbout = onOpenAbout,
-                    onSupport = onSupport,
-                )
-
-                SettingsSection.TUNER -> {
-                    ReferencePitchSettings(state.referencePitch, onReferencePitchChanged)
-                    TunerDisplaySettings(state, onNotationChanged, onLayoutChanged)
-                    AudioSettings(state, onAudioSettingsChanged)
-                }
-                SettingsSection.METRONOME -> MetronomeSettingsControls(
-                    state = metronomeState,
-                    onNumeratorChange = onMetronomeNumeratorChanged,
-                    onDenominatorChange = onMetronomeDenominatorChanged,
-                    onSubdivisionChange = onMetronomeSubdivisionChanged,
-                    onAccentEveryChange = onMetronomeAccentChanged,
-                    onSoundChange = onMetronomeSoundChanged,
-                    onVolumeChange = onMetronomeVolumeChanged,
-                    onMutedChange = onMetronomeMutedChanged,
-                    onCountInChange = onMetronomeCountInChanged,
-                )
             }
         }
     }
@@ -246,7 +254,7 @@ private fun ReferencePitchSettings(referencePitch: ReferencePitch, onReferencePi
     }
     SettingsDisclosure(
         stringResource(R.string.reference_pitch), R.drawable.ic_setting_music_note,
-        "settings_reference_pitch", "A4 · ${formatPitch(referencePitch.hertz)} Hz",
+        "settings_reference_pitch", stringResource(R.string.reference_pitch_value, referencePitch.hertz),
     ) {
         Text(stringResource(R.string.reference_pitch_help), style = MaterialTheme.typography.bodyMedium)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -272,11 +280,18 @@ private fun ReferencePitchSettings(referencePitch: ReferencePitch, onReferencePi
                 modifier = Modifier.weight(1f),
             ) { Text("+0.1") }
         }
+        val sliderPitch = parsed?.takeIf { inAllowedRange } ?: referencePitch.hertz
+        val pitchLabel = stringResource(R.string.reference_pitch)
+        val pitchValue = stringResource(R.string.reference_pitch_value, sliderPitch)
         Slider(
-            value = (parsed?.takeIf { inAllowedRange } ?: referencePitch.hertz).toFloat(),
+            value = sliderPitch.toFloat(),
             onValueChange = { updateInput(round(it * 10.0) / 10.0) },
             valueRange = ReferencePitch.MIN_HERTZ.toFloat()..ReferencePitch.MAX_HERTZ.toFloat(),
             steps = REFERENCE_SLIDER_STEPS,
+            modifier = Modifier.semantics {
+                contentDescription = pitchLabel
+                stateDescription = pitchValue
+            },
         )
         if (input.isNotBlank() && !inAllowedRange) {
             Text(
@@ -371,24 +386,29 @@ private fun AudioSettings(
     onSettingsChanged: (TunerAudioSettings) -> Unit,
 ) {
     val settings = state.audioSettings
-    val selectedProfile = TunerProfile.entries.firstOrNull { it.settings == settings }
+    val selectedProfile = TunerProfile.entries.firstOrNull {
+        it.settings.copy(inputSource = settings.inputSource) == settings
+    }
+    val applyProfile: (TunerAudioSettings) -> Unit = {
+        onSettingsChanged(it.copy(inputSource = settings.inputSource))
+    }
 
     SettingLabel(stringResource(R.string.tuner_audio), R.drawable.ic_setting_tune, MaterialTheme.typography.titleLarge)
     Text(stringResource(R.string.tuner_profiles_help), style = MaterialTheme.typography.bodyMedium)
     ProfileRow(
         profiles = listOf(TunerProfile.BALANCED, TunerProfile.UNPLUGGED_ELECTRIC),
         selectedProfile = selectedProfile,
-        onSettingsChanged = onSettingsChanged,
+        onSettingsChanged = applyProfile,
     )
     ProfileRow(
         profiles = listOf(TunerProfile.QUIET_ROOM, TunerProfile.NOISY_ROOM),
         selectedProfile = selectedProfile,
-        onSettingsChanged = onSettingsChanged,
+        onSettingsChanged = applyProfile,
     )
     ProfileRow(
         profiles = listOf(TunerProfile.FAST_RESPONSE),
         selectedProfile = selectedProfile,
-        onSettingsChanged = onSettingsChanged,
+        onSettingsChanged = applyProfile,
         showCustom = true,
     )
 
@@ -492,6 +512,7 @@ private fun AdvancedAudioSettings(
         valueText = stringResource(R.string.noise_rejection_value, settings.noiseRejection),
         value = settings.noiseRejection,
         range = 0..100,
+        enabled = settings.sensitivity.value < DetectionSensitivity.MAX_VALUE,
         onValueChanged = { onSettingsChanged(settings.copy(noiseRejection = it)) },
     )
     SettingsSlider(
@@ -558,8 +579,11 @@ private fun AdvancedAudioSettings(
     Text(
         stringResource(
             R.string.active_audio_input,
-            state.audioInputCapabilities.activeSource?.let { inputSourceName(it) }
-                ?: stringResource(R.string.audio_input_not_listening),
+            when (val activeSource = state.audioInputCapabilities.activeSource) {
+                null -> stringResource(R.string.audio_input_not_listening)
+                AudioInputSource.AUTO -> stringResource(R.string.audio_input_device_mic)
+                else -> inputSourceName(activeSource)
+            },
         ),
         style = MaterialTheme.typography.bodyMedium,
     )
@@ -574,6 +598,7 @@ private fun SettingsSlider(
     value: Int,
     range: IntRange,
     step: Int = 1,
+    enabled: Boolean = true,
     onValueChanged: (Int) -> Unit,
 ) {
     SettingLabel(label, icon)
@@ -587,6 +612,7 @@ private fun SettingsSlider(
         },
         valueRange = range.first.toFloat()..range.last.toFloat(),
         steps = (range.last - range.first) / step - 1,
+        enabled = enabled,
         modifier = Modifier.semantics { contentDescription = label },
     )
 }
@@ -632,7 +658,7 @@ private fun appLanguageName(language: AppLanguage): String = stringResource(
     },
 )
 
-private fun formatPitch(hertz: Double): String = String.format(Locale.US, "%.1f", hertz)
+private fun formatPitch(hertz: Double): String = String.format(Locale.US, "%.2f", hertz)
 
 private const val NORMAL_REFERENCE_MIN = 430.0
 private const val NORMAL_REFERENCE_MAX = 450.0

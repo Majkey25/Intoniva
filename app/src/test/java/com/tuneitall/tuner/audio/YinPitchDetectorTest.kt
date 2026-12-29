@@ -41,6 +41,23 @@ class YinPitchDetectorTest {
     }
 
     @Test
+    fun `changing pitch range and window does not carry harmonics into the next frame`() {
+        val bass = sine(41.2, SAMPLES_SIZE)
+        val high = sine(3_200.0, 4096)
+        val guitar = noisyString(110.0, seed = 12, sampleCount = SAMPLES_SIZE)
+        for ((samples, low, highLimit) in listOf(
+            Triple(bass, 27.0, 4_300.0),
+            Triple(high, 2_500.0, 4_300.0),
+            Triple(guitar, 69.3, 392.0),
+            Triple(bass, 27.0, 4_300.0),
+        )) {
+            val fresh = YinPitchDetector().analyze(samples, SAMPLE_RATE, low, highLimit)
+            assertTrue(fresh.candidates.isNotEmpty())
+            assertEquals(fresh, detector.analyze(samples, SAMPLE_RATE, low, highLimit))
+        }
+    }
+
+    @Test
     fun `silence returns a bounded unvoiced frame`() {
         val frame = detector.analyze(ShortArray(4096), SAMPLE_RATE, 70.0, 1_000.0)
 

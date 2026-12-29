@@ -1,7 +1,6 @@
 # Contributing
 
-TuneItAll is proprietary software. A public repository does not grant a right
-to copy, redistribute, or reuse its code or artwork. Contributions require
+Intoniva source code is available under the [MIT Licence](LICENSE). Contributions require
 review and written acceptance by the copyright holder.
 
 Before opening a pull request:

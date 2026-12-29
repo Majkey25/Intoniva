@@ -72,30 +72,23 @@ internal fun analyzeChords(
     checkAnalysisCancellation(isCancelled)
     require(mode != SongAnalysisMode.NOTES)
     if (frames.isEmpty() || songEndMillis <= 0L) return emptyList()
-    val chords = if (mode == SongAnalysisMode.POWER) {
-        List(PITCH_CLASS_COUNT) { root -> Chord(root, ChordQuality.POWER) }
-    } else {
-        buildList {
-            instructionalChordQualities.forEach { quality ->
-                repeat(PITCH_CLASS_COUNT) { root -> add(Chord(root, quality)) }
-            }
-        }
-    }
-    val chordStarts = BooleanArray(frames.size) { hasMultiplePitchClasses(frames[it].observedChroma) }
+    val chords = if (mode == SongAnalysisMode.POWER) POWER_TEMPLATES else INSTRUCTIONAL_TEMPLATES
+    val evidence = frames.map(::FrameEvidence)
+    val chordStarts = BooleanArray(frames.size) { evidence[it].observedPitchClasses.countOneBits() >= 2 }
     val states = viterbi(frames.size, chords.size + 1, frames, chordStarts = chordStarts) { frameIndex ->
         checkAnalysisCancellation(isCancelled)
-        emissionScores(frames, frameIndex, chords, mode)
+        emissionScores(evidence, frameIndex, chords, mode)
     }
     val events = mutableListOf<ChordEvent>()
     var activeState = states.first()
     var activeStart = frames.first().startMillis
-    var confidenceTotal = stateConfidence(frames, 0, chords, mode, activeState)
+    var confidenceTotal = stateConfidence(evidence, 0, chords, mode, activeState)
     var confidenceCount = 1
     var activeFrameStart = 0
 
     fun close(endMillis: Long, endFrame: Int) {
         if (activeState == 0 || endMillis <= activeStart) return
-        val sourceChord = chords[activeState - 1]
+        val sourceChord = chords[activeState - 1].chord
         val segment = frames.subList(activeFrameStart, endFrame)
         val bass = detectInversionBass(sourceChord, segment, activeStart, endMillis)
         val chord = sourceChord.copy(bassPitchClass = bass)
@@ -124,12 +117,12 @@ internal fun analyzeChords(
             confidenceTotal = 0.0
             confidenceCount = 0
         }
-        confidenceTotal += stateConfidence(frames, index, chords, mode, state)
+        confidenceTotal += stateConfidence(evidence, index, chords, mode, state)
         confidenceCount++
     }
     close(songEndMillis, frames.size)
     val accepted = mergeChordGaps(events.filter { it.durationMillis >= MIN_EVENT_MILLIS })
-    return if (mode == SongAnalysisMode.CHORDS) refineChordQualities(accepted, frames, isCancelled) else accepted
+    return if (mode == SongAnalysisMode.CHORDS) refineChordQualities(accepted, frames, evidence, isCancelled) else accepted
 }
 
 private data class QualitySegment(var start: Int, var end: Int, val state: Int)
@@ -137,6 +130,7 @@ private data class QualitySegment(var start: Int, var end: Int, val state: Int)
 private fun refineChordQualities(
     events: List<ChordEvent>,
     frames: List<HarmonicFrame>,
+    evidence: List<FrameEvidence>,
     isCancelled: () -> Boolean,
 ): List<ChordEvent> = buildList {
     var eventIndex = 0
@@ -157,11 +151,13 @@ private fun refineChordQualities(
         val firstFrame = frameIndex
         while (frameIndex < frames.size && boundary(frameIndex) < end) frameIndex++
         val segmentFrames = frames.subList(firstFrame, frameIndex)
+        val segmentEvidence = evidence.subList(firstFrame, frameIndex)
         if (segmentFrames.isEmpty()) {
             addAll(events.subList(firstEvent, eventIndex))
             continue
         }
-        val qualities = instructionalChordQualities.map { Chord(root, it) }
+        val templates = INSTRUCTIONAL_TEMPLATES_BY_ROOT[root]
+        val qualities = templates.map(ChordTemplate::chord)
         var baselineEvent = firstEvent
         val baselineStates = IntArray(segmentFrames.size) { index ->
             val time = boundary(firstFrame + index)
@@ -170,16 +166,15 @@ private fun refineChordQualities(
         }
         val states = viterbi(segmentFrames.size, qualities.size + 1, segmentFrames, qualities, baselineStates) { index ->
             checkAnalysisCancellation(isCancelled)
-            val local = DoubleArray(qualities.size) { qualityEmission(segmentFrames, index, qualities[it]) }
+            val local = DoubleArray(templates.size) { qualityEmission(segmentEvidence, index, templates[it]) }
             val baseline = baselineStates[index] - 1
-            if (local[baseline] == INVALID_EMISSION) local[baseline] = chordEmission(segmentFrames[index], qualities[baseline])
+            if (local[baseline] == INVALID_EMISSION) local[baseline] = chordEmission(segmentEvidence[index], templates[baseline])
             val best = local.max()
             DoubleArray(qualities.size + 1) { state ->
                 if (state == 0) Double.NEGATIVE_INFINITY else {
                     val score = local[state - 1]
-                    if (best - score <= CONTEXT_TIE_MARGIN) score + CONTEXT_TIE_WEIGHT * chordEmission(
-                        segmentFrames[index], qualities[state - 1], segmentFrames[index].contextChroma,
-                    ) else score
+                    if (best - score <= CONTEXT_TIE_MARGIN) score +
+                        CONTEXT_TIE_WEIGHT * contextEmission(segmentEvidence[index], templates[state - 1]) else score
                 }
             }
         }
@@ -202,8 +197,8 @@ private fun refineChordQualities(
                 continue
             }
             val neighbor = listOf(index - 1, index + 1).filter { it in segments.indices }.maxBy { candidate ->
-                val chord = qualities[segments[candidate].state - 1]
-                (segment.start until segment.end).sumOf { qualityEmission(segmentFrames, it, chord) }
+                val template = templates[segments[candidate].state - 1]
+                (segment.start until segment.end).sumOf { qualityEmission(segmentEvidence, it, template) }
             }
             segments[neighbor].start = minOf(segments[neighbor].start, segment.start)
             segments[neighbor].end = maxOf(segments[neighbor].end, segment.end)
@@ -228,58 +223,109 @@ private fun refineChordQualities(
     }
 }
 
-private fun qualityEmission(frames: List<HarmonicFrame>, index: Int, chord: Chord): Double {
-    if (!hasStableDefiningIntervals(frames, index, chord)) return INVALID_EMISSION
-    val frame = frames[index]
-    val score = chordEmission(frame, chord)
-    val exactVoicing = hasStableObservedVoicing(frames, index, chord)
-    val intervals = DEFINING_INTERVALS.getValue(chord.quality)
-    val observed = (exactVoicing && chord.pitchClasses !in AMBIGUOUS_PITCH_CLASS_SETS) ||
-        (hasDefiningIntervals(frame.observedChroma, chord, intervals) &&
-            ((index > 0 && hasDefiningIntervals(frames[index - 1].observedChroma, chord, intervals)) ||
-                (index < frames.lastIndex && hasDefiningIntervals(frames[index + 1].observedChroma, chord, intervals))))
-    if (intervals.isNotEmpty() && !observed) return INVALID_EMISSION
+/** One chord candidate with its pitch-class lookups resolved once instead of for every analyzed frame. */
+private class ChordTemplate(val chord: Chord) {
+    val root = chord.rootPitchClass
+    val inside = chord.pitchClasses.toIntArray()
+    val outside = (0 until PITCH_CLASS_COUNT).filterNot(chord.pitchClasses::contains).toIntArray()
+    val mask = pitchClassMask(chord.pitchClasses::contains)
+    val defining = DEFINING_INTERVALS.getValue(chord.quality).toPitchClasses(root)
+    val bonus = BONUS_INTERVALS.getValue(chord.quality).toPitchClasses(root)
+    val penalty = QUALITY_PRIOR_PENALTY.getValue(chord.quality)
+    val ambiguous = chord.pitchClasses in AMBIGUOUS_PITCH_CLASS_SETS
+
+    private fun Set<Int>.toPitchClasses(root: Int) = map { (root + it) % PITCH_CLASS_COUNT }.toIntArray()
+}
+
+private inline fun pitchClassMask(contains: (Int) -> Boolean): Int {
+    var mask = 0
+    for (pitchClass in 0 until PITCH_CLASS_COUNT) if (contains(pitchClass)) mask = mask or (1 shl pitchClass)
+    return mask
+}
+
+/** Pitch classes at or above the chord-note ratio of the strongest one, as a bit mask. */
+private fun chordNoteMask(chroma: FloatArray): Int {
+    val minimum = chroma.max() * MIN_CHORD_NOTE_RATIO
+    return pitchClassMask { chroma[it] >= minimum && chroma[it] > 0f }
+}
+
+/** Frame facts that every chord candidate shares. */
+private class FrameEvidence(val frame: HarmonicFrame) {
+    val observedPitchClasses = chordNoteMask(frame.observedChroma)
+    val chromaPitchClasses = chordNoteMask(frame.chroma)
+    val contextPitchClasses = chordNoteMask(frame.contextChroma)
+    // Alternative fundamentals inferred from one spectral note are not simultaneous chord notes.
+    val supportsChords = frame.tonalStrength >= MIN_TONAL_STRENGTH &&
+        chordNoteMask(frame.observedChordChroma).countOneBits() >= 2
+    // Zero unless both observations agree on exactly the same voicing.
+    val voicing = observedPitchClasses.takeIf { it == chordNoteMask(frame.independentChroma) } ?: 0
+    val chromaOrder = ascendingPitchClasses(frame.chroma)
+    val observedOrder = ascendingPitchClasses(frame.observedChroma)
+}
+
+private fun ascendingPitchClasses(chroma: FloatArray): IntArray {
+    val order = IntArray(PITCH_CLASS_COUNT) { it }
+    for (index in 1 until order.size) {
+        val pitchClass = order[index]
+        var position = index
+        while (position > 0 && chroma[order[position - 1]] > chroma[pitchClass]) {
+            order[position] = order[position - 1]
+            position--
+        }
+        order[position] = pitchClass
+    }
+    return order
+}
+
+private fun qualityEmission(evidence: List<FrameEvidence>, index: Int, template: ChordTemplate): Double {
+    if (!hasStableDefiningIntervals(evidence, index, template)) return INVALID_EMISSION
+    val score = chordEmission(evidence[index], template)
+    val exactVoicing = hasStableObservedVoicing(evidence, index, template)
+    val observed = (exactVoicing && !template.ambiguous) ||
+        (hasObservedIntervals(evidence[index], template) &&
+            ((index > 0 && hasObservedIntervals(evidence[index - 1], template)) ||
+                (index < evidence.lastIndex && hasObservedIntervals(evidence[index + 1], template))))
+    if (template.defining.isNotEmpty() && !observed) return INVALID_EMISSION
     // An exact independently observed voicing must not lose to a subset favored by harmonic averaging.
     if (observed && exactVoicing) return 1.0
-    return if (score > 0.0 && observed) {
-        score + QUALITY_PRIOR_PENALTY.getValue(chord.quality)
-    } else score
+    return if (score > 0.0 && observed) score + template.penalty else score
 }
 
 private fun emissionScores(
-    frames: List<HarmonicFrame>,
+    evidence: List<FrameEvidence>,
     frameIndex: Int,
-    chords: List<Chord>,
+    chords: List<ChordTemplate>,
     mode: SongAnalysisMode,
 ): DoubleArray {
-    val frame = frames[frameIndex]
+    val active = evidence[frameIndex]
+    val frame = active.frame
     val localScores = DoubleArray(chords.size) { chordIndex ->
-        stateConfidence(frames, frameIndex, chords, mode, chordIndex + 1)
+        stateConfidence(evidence, frameIndex, chords, mode, chordIndex + 1)
     }
-    if (mode == SongAnalysisMode.CHORDS) {
+    if (mode == SongAnalysisMode.CHORDS && active.voicing != 0) {
         val observed = chords.indices.filter {
-            hasStableObservedVoicing(frames, frameIndex, chords[it])
+            hasStableObservedVoicing(evidence, frameIndex, chords[it])
         }.singleOrNull()
         // Keep bass/context ranking when the same pitch set has several valid chord names.
         if (observed != null && localScores[observed] > 0.0) localScores[observed] = 1.0
     }
     // Resolve the root first so extension evidence cannot turn a chord into its relative chord.
-    val root = chords[localScores.indices.maxBy(localScores::get)].rootPitchClass
-    chords.forEachIndexed { index, chord ->
-        if (chord.rootPitchClass == root && localScores[index] > 0.0) {
-            val notes = chord.pitchClasses.map(frame.chroma::get)
-            val evidence = notes.min() / notes.max().coerceAtLeast(MIN_DEFINING_SALIENCE)
-            localScores[index] = (localScores[index] + QUALITY_PRIOR_PENALTY.getValue(chord.quality) * evidence)
-                .coerceAtMost(1.0)
+    val root = chords[localScores.indices.maxBy(localScores::get)].root
+    chords.forEachIndexed { index, template ->
+        if (template.root == root && localScores[index] > 0.0) {
+            val weakest = template.inside.minOf(frame.chroma::get)
+            val strongest = template.inside.maxOf(frame.chroma::get)
+            val noteBalance = weakest / strongest.coerceAtLeast(MIN_DEFINING_SALIENCE)
+            localScores[index] = (localScores[index] + template.penalty * noteBalance).coerceAtMost(1.0)
         }
     }
     val bestLocal = localScores.max()
     return DoubleArray(chords.size + 1).also { scores ->
         scores[0] = NO_CHORD_BASE + NO_CHORD_TONAL_WEIGHT * (1.0 - frame.tonalStrength)
-        chords.forEachIndexed { index, chord ->
+        chords.forEachIndexed { index, template ->
             val local = localScores[index]
             scores[index + 1] = if (bestLocal - local <= CONTEXT_TIE_MARGIN) {
-                (local + CONTEXT_TIE_WEIGHT * chordEmission(frame, chord, frame.contextChroma)).coerceAtMost(1.0)
+                (local + CONTEXT_TIE_WEIGHT * contextEmission(active, template)).coerceAtMost(1.0)
             } else {
                 local
             }
@@ -288,74 +334,86 @@ private fun emissionScores(
 }
 
 private fun stateConfidence(
-    frames: List<HarmonicFrame>,
+    evidence: List<FrameEvidence>,
     frameIndex: Int,
-    chords: List<Chord>,
+    chords: List<ChordTemplate>,
     mode: SongAnalysisMode,
     state: Int,
 ): Double {
     if (state == 0) return 0.0
-    val chord = chords[state - 1]
-    return if (mode == SongAnalysisMode.CHORDS && !hasStableDefiningIntervals(frames, frameIndex, chord)) {
+    val template = chords[state - 1]
+    return if (mode == SongAnalysisMode.CHORDS && !hasStableDefiningIntervals(evidence, frameIndex, template)) {
         INVALID_EMISSION
     } else {
-        chordEmission(frames[frameIndex], chord)
+        chordEmission(evidence[frameIndex], template)
     }
 }
 
-private fun chordEmission(frame: HarmonicFrame, chord: Chord, chroma: FloatArray = frame.chroma): Double {
-    if (frame.tonalStrength < MIN_TONAL_STRENGTH) return 0.0
-    // Alternative fundamentals inferred from one spectral note are not simultaneous chord notes.
-    if (!hasMultiplePitchClasses(frame.observedChordChroma)) return 0.0
-    val inChord = chord.pitchClasses.map { chroma[it].toDouble() }
-    if (inChord.count { it >= chroma.max() * MIN_CHORD_NOTE_RATIO && it > 0.0 } < 2) return 0.0
-    val outOfChord = chroma.indices.filterNot(chord.pitchClasses::contains).map { chroma[it].toDouble() }
-    val inAverage = inChord.average()
-    val minimum = inChord.min()
-    val outAverage = outOfChord.average()
-    val bassRoot = frame.bassChroma[chord.rootPitchClass]
-    val extensionBonus = BONUS_INTERVALS.getValue(chord.quality).sumOf { interval ->
-        EXTENSION_BONUS * chroma[(chord.rootPitchClass + interval) % PITCH_CLASS_COUNT]
+private fun chordEmission(evidence: FrameEvidence, template: ChordTemplate): Double =
+    chordEmission(evidence, template, evidence.frame.chroma, evidence.chromaPitchClasses)
+
+private fun contextEmission(evidence: FrameEvidence, template: ChordTemplate): Double =
+    chordEmission(evidence, template, evidence.frame.contextChroma, evidence.contextPitchClasses)
+
+private fun chordEmission(
+    evidence: FrameEvidence,
+    template: ChordTemplate,
+    chroma: FloatArray,
+    chromaPitchClasses: Int,
+): Double {
+    if (!evidence.supportsChords || (template.mask and chromaPitchClasses).countOneBits() < 2) return 0.0
+    var insideTotal = 0.0
+    var minimum = Double.POSITIVE_INFINITY
+    for (pitchClass in template.inside) {
+        val value = chroma[pitchClass].toDouble()
+        insideTotal += value
+        if (value < minimum) minimum = value
     }
+    var outsideTotal = 0.0
+    for (pitchClass in template.outside) outsideTotal += chroma[pitchClass]
+    var extensionBonus = 0.0
+    for (pitchClass in template.bonus) extensionBonus += EXTENSION_BONUS * chroma[pitchClass]
+    val bassRoot = evidence.frame.bassChroma[template.root]
     return (
-        IN_CHORD_WEIGHT * inAverage + MINIMUM_NOTE_WEIGHT * minimum + BASS_ROOT_WEIGHT * bassRoot -
-            OUT_OF_CHORD_WEIGHT * outAverage + extensionBonus - QUALITY_PRIOR_PENALTY.getValue(chord.quality)
+        IN_CHORD_WEIGHT * (insideTotal / template.inside.size) + MINIMUM_NOTE_WEIGHT * minimum +
+            BASS_ROOT_WEIGHT * bassRoot - OUT_OF_CHORD_WEIGHT * (outsideTotal / template.outside.size) +
+            extensionBonus - template.penalty
     ).coerceIn(0.0, 1.0)
 }
 
-private fun hasStableObservedVoicing(frames: List<HarmonicFrame>, index: Int, chord: Chord): Boolean =
-    matchesObservedVoicing(frames[index], chord) &&
-        ((index > 0 && matchesObservedVoicing(frames[index - 1], chord)) ||
-            (index < frames.lastIndex && matchesObservedVoicing(frames[index + 1], chord)))
+private fun hasStableObservedVoicing(evidence: List<FrameEvidence>, index: Int, template: ChordTemplate): Boolean =
+    evidence[index].voicing == template.mask &&
+        ((index > 0 && evidence[index - 1].voicing == template.mask) ||
+            (index < evidence.lastIndex && evidence[index + 1].voicing == template.mask))
 
-private fun matchesObservedVoicing(frame: HarmonicFrame, chord: Chord): Boolean {
-    val independentMinimum = frame.independentChroma.max() * MIN_CHORD_NOTE_RATIO
-    val observedMinimum = frame.observedChroma.max() * MIN_CHORD_NOTE_RATIO
-    return frame.independentChroma.indices.all {
-        (it in chord.pitchClasses) == (frame.independentChroma[it] >= independentMinimum && frame.independentChroma[it] > 0f) &&
-            (it in chord.pitchClasses) == (frame.observedChroma[it] >= observedMinimum && frame.observedChroma[it] > 0f)
-    }
-}
-
-private fun hasMultiplePitchClasses(chroma: FloatArray): Boolean {
-    val minimum = chroma.max() * MIN_CHORD_NOTE_RATIO
-    return chroma.count { it >= minimum && it > 0f } >= 2
-}
-
-private fun hasStableDefiningIntervals(frames: List<HarmonicFrame>, index: Int, chord: Chord): Boolean {
-    val intervals = DEFINING_INTERVALS.getValue(chord.quality)
-    if (intervals.isEmpty() ||
-        (chord.pitchClasses !in AMBIGUOUS_PITCH_CLASS_SETS && hasStableObservedVoicing(frames, index, chord))
+private fun hasStableDefiningIntervals(evidence: List<FrameEvidence>, index: Int, template: ChordTemplate): Boolean {
+    if (template.defining.isEmpty() ||
+        (!template.ambiguous && hasStableObservedVoicing(evidence, index, template))
     ) return true
-    if (!hasDefiningIntervals(frames[index].chroma, chord, intervals)) return false
-    return (index > 0 && hasDefiningIntervals(frames[index - 1].chroma, chord, intervals)) ||
-        (index < frames.lastIndex && hasDefiningIntervals(frames[index + 1].chroma, chord, intervals))
+    if (!hasInferredIntervals(evidence[index], template)) return false
+    return (index > 0 && hasInferredIntervals(evidence[index - 1], template)) ||
+        (index < evidence.lastIndex && hasInferredIntervals(evidence[index + 1], template))
 }
 
-private fun hasDefiningIntervals(chroma: FloatArray, chord: Chord, intervals: Set<Int>): Boolean {
-    val outside = chroma.indices.filterNot(chord.pitchClasses::contains).map(chroma::get).sorted()
-    val threshold = maxOf(MIN_DEFINING_SALIENCE, DEFINING_OUTSIDE_RATIO * outside[outside.size / 2])
-    return intervals.all { chroma[(chord.rootPitchClass + it) % PITCH_CLASS_COUNT] >= threshold }
+private fun hasInferredIntervals(evidence: FrameEvidence, template: ChordTemplate): Boolean =
+    hasDefiningIntervals(evidence.frame.chroma, evidence.chromaOrder, template)
+
+private fun hasObservedIntervals(evidence: FrameEvidence, template: ChordTemplate): Boolean =
+    hasDefiningIntervals(evidence.frame.observedChroma, evidence.observedOrder, template)
+
+private fun hasDefiningIntervals(chroma: FloatArray, ascending: IntArray, template: ChordTemplate): Boolean {
+    // The median outside note comes from the shared order, so no candidate sorts the frame again.
+    var remaining = template.outside.size / 2
+    var median = 0f
+    for (pitchClass in ascending) {
+        if (template.mask and (1 shl pitchClass) != 0) continue
+        if (remaining-- == 0) {
+            median = chroma[pitchClass]
+            break
+        }
+    }
+    val threshold = maxOf(MIN_DEFINING_SALIENCE, DEFINING_OUTSIDE_RATIO * median)
+    return template.defining.all { chroma[it] >= threshold }
 }
 
 private fun detectInversionBass(chord: Chord, frames: List<HarmonicFrame>, startMillis: Long, endMillis: Long): Int? {
@@ -591,3 +649,13 @@ private val BONUS_INTERVALS = mapOf(
     ChordQuality.MINOR_ADD_NINTH to setOf(2),
     ChordQuality.POWER to emptySet(),
 )
+
+private val POWER_TEMPLATES = List(PITCH_CLASS_COUNT) { root -> ChordTemplate(Chord(root, ChordQuality.POWER)) }
+
+private val INSTRUCTIONAL_TEMPLATES = instructionalChordQualities.flatMap { quality ->
+    List(PITCH_CLASS_COUNT) { root -> ChordTemplate(Chord(root, quality)) }
+}
+
+private val INSTRUCTIONAL_TEMPLATES_BY_ROOT = List(PITCH_CLASS_COUNT) { root ->
+    INSTRUCTIONAL_TEMPLATES.filter { it.root == root }
+}

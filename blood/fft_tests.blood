@@ -1,0 +1,31 @@
+namespace intoniva
+
+test "a rejected plan leaves the complex input intact for retry" {
+    let re: [f64; 8] = [0.0; 8]
+    let im: [f64; 8] = [0.0; 8]
+    re[1] = 2.0
+    im[5] = -3.0
+    let short: [f64; 11] = [1.0; 11]
+    assert fft(mut re, mut im, short) == 0
+    for i in 0..re.len() {
+        assert re[i] == (if i == 1 { 2.0 } else { 0.0 })
+        assert im[i] == (if i == 5 { -3.0 } else { 0.0 })
+    }
+}
+
+test "partial stages reject wrong radix, plan offsets and chunk bounds" {
+    let re: [f64; 32] = [1.0; 32]
+    let im: [f64; 32] = [-1.0; 32]
+    let table: [f64; 60] = [0.0; 60]
+    // At length 8, the first pairwise pass requires q=2, never q=1.
+    assert stage(mut re[..8], mut im[..8], table[..12], 1, 0, 0, 2) == 0
+    assert stage(mut re[..8], mut im[..8], table[..12], 4, 0, 0, 2) == 0
+    assert stage(mut re[..8], mut im[..8], table[..11], 2, 0, 0, 2) == 0
+    // An offset may be in the table yet point to the wrong sine/cosine pair.
+    assert stage(mut re, mut im, table, 2, 1, 0, 8) == 0
+    assert stage(mut re, mut im, table, 8, 0, 0, 8) == 0
+    assert stage(mut re, mut im, table, 8, 12, 0, 9) == 0
+    assert stage(mut re, mut im, table, 8, 12, 7, 7) == 0
+    for i in 0..re.len() { assert re[i] == 1.0 && im[i] == -1.0 }
+    assert stage(mut re, mut im, table, 8, 12, 7, 8) == 1
+}

@@ -62,9 +62,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-provider: basic
+      - name: Install Blood and the Android NDK
+        if: fromJSON(steps.source.outputs.version_code) >= 64
+        run: bash tools/setup-blood.sh
       - name: Build without signing secrets or write authority
         run: |
           chmod +x gradlew
@@ -142,7 +145,7 @@ jobs:
       - name: Require protected main and signing refs
         shell: pwsh
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.RELEASE_POLICY_TOKEN }}
           SIGNING_ENVIRONMENT: ${{ inputs.kind == 'preview' && 'preview-signing' || 'play-signing' }}
           RELEASE_KIND: ${{ inputs.kind }}
           SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
@@ -293,7 +296,7 @@ jobs:
       - name: Require publication policy and intended refs
         shell: pwsh
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.RELEASE_POLICY_TOKEN }}
           RELEASE_KIND: ${{ inputs.kind }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: ./trusted/tools/verify-release-policy.ps1 -ReleaseEnvironment release-publication -ReleaseKind $env:RELEASE_KIND -ReleaseTag $env:RELEASE_TAG

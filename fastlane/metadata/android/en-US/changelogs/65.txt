@@ -1,0 +1,1 @@
+When you change tuning, the tuner follows the starting note of each string. It can ask which string you played if two strings sound alike. Select the string manually whenever you are unsure.

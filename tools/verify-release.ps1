@@ -134,6 +134,43 @@ try {
 if ($global:LASTEXITCODE -ne 0) { throw "Bundle entry signature verification failed: $signatureResult" }
 Write-Output $signatureResult.Trim()
 
+$archive = [IO.Compression.ZipFile]::OpenRead($aab)
+try {
+    $packaged = @($archive.Entries | Where-Object FullName -Like 'base/lib/*.so' | ForEach-Object FullName)
+    foreach ($dex in @($archive.Entries | Where-Object FullName -Like 'base/dex/*.dex')) {
+        if ($dex.Length -gt 64MB) { throw 'DEX exceeds inspection limit' }
+        $reader = [IO.BinaryReader]::new($dex.Open())
+        try {
+            $bytes = $reader.ReadBytes([int]$dex.Length + 1)
+            if ($bytes.Length -ne $dex.Length) { throw 'DEX size differs from ZIP metadata' }
+            $strings = [Text.Encoding]::Latin1.GetString($bytes)
+        } finally { $reader.Dispose() }
+        if ($strings.Contains('androidx/graphics/path/') -or $strings.Contains('androidx.graphics.path')) {
+            throw 'Release still references the removed graphics-path native bridge'
+        }
+        if ($strings.Contains('setStatusBarColor') -or $strings.Contains('setNavigationBarColor')) {
+            throw 'Release still references deprecated system-bar color setters'
+        }
+    }
+    $metadata = $archive.GetEntry('BUNDLE-METADATA/com.android.tools/r8.json')
+    if ($null -eq $metadata -or $metadata.Length -gt 1MB) { throw 'R8 optimization metadata is missing or oversized' }
+    $reader = [IO.StreamReader]::new($metadata.Open())
+    try { $optimization = $reader.ReadToEnd() | ConvertFrom-Json } finally { $reader.Dispose() }
+    if ($optimization.options.isObfuscationEnabled -ne $true -or
+        $optimization.options.isOptimizationsEnabled -ne $true -or
+        $optimization.options.isShrinkingEnabled -ne $true -or
+        $optimization.resourceOptimization.isOptimizedShrinkingEnabled -ne $true) {
+        throw 'Release code and resource optimization must stay enabled'
+    }
+    foreach ($metric in @('noObfuscationPercentage', 'noOptimizationPercentage', 'noShrinkingPercentage')) {
+        $value = $optimization.stats.$metric
+        if (($value -isnot [double] -and $value -isnot [long] -and $value -isnot [int]) -or
+            -not [double]::IsFinite([double]$value) -or $value -lt 0 -or $value -gt 75) {
+            throw "Release DEX optimization is below 25%: $metric"
+        }
+    }
+} finally { $archive.Dispose() }
+
 if ([string]::IsNullOrWhiteSpace($BundletoolPath)) {
     $BundletoolPath = Join-Path $repoRoot ".reference/tmp/bundletool-all-1.18.3.jar"
     if (-not (Test-Path -LiteralPath $BundletoolPath -PathType Leaf)) {
@@ -163,6 +200,21 @@ if ([string]::IsNullOrWhiteSpace($versionCode) -or [string]::IsNullOrWhiteSpace(
 if (($ExpectedVersion -and $versionName -ne $ExpectedVersion) -or
     ($ExpectedVersionCode -and $versionCode -ne $ExpectedVersionCode)) {
     throw "Bundle version differs from approved release"
+}
+# Builds before version code 64 shipped no native libraries.
+$libraries = @()
+if ([int]$versionCode -ge 64) {
+    $libraries = @(
+        'base/lib/arm64-v8a/libintoniva.so'
+        'base/lib/arm64-v8a/libintoniva_jni.so'
+        'base/lib/armeabi-v7a/libintoniva_jni.so'
+        'base/lib/x86/libintoniva_jni.so'
+        'base/lib/x86_64/libintoniva_jni.so'
+    )
+}
+if ($packaged.Count -ne $libraries.Count -or
+    ($libraries.Count -gt 0 -and (Compare-Object $libraries $packaged -CaseSensitive))) {
+    throw 'Unexpected native library set in release bundle'
 }
 if ('android.permission.INTERNET' -in $permissions) {
     throw "INTERNET permission must not be present"

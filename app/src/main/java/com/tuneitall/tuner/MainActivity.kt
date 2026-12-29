@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -15,26 +14,27 @@ import android.os.LocaleList
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -48,17 +48,15 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
-        val context = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            newBase
-        } else {
-            localizedContext(newBase, UserPreferences(newBase).appLanguage)
-        }
-        super.attachBaseContext(context)
+        super.attachBaseContext(localizedContext(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        if (savedInstanceState == null && BuildConfig.DISTRIBUTION_CHANNEL == "play") {
+            checkPlayAgeSignalsOnLaunch()
+        }
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent {
             TuneItAllRoot(
                 appLanguage = currentAppLanguage(),
@@ -104,7 +102,9 @@ private fun TuneItAllRoot(
 ) {
     val context = LocalContext.current
     val activity = requireNotNull(LocalActivity.current)
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val liveState = viewModel.uiState.collectAsStateWithLifecycle()
+    // Pitch readings arrive about 23 times a second. Only the tuner screen reads them.
+    val state by remember(liveState) { derivedStateOf { liveState.value.withoutReading() } }
     var permissionRequested by rememberSaveable { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.onPermissionResult(
@@ -133,6 +133,7 @@ private fun TuneItAllRoot(
 
             TuneItAllApp(
                 state = state,
+                tunerState = { liveState.value },
                 viewModel = viewModel,
                 appLanguage = appLanguage,
                 onAppLanguageChanged = onAppLanguageChanged,
@@ -154,8 +155,9 @@ private fun TuneItAllRoot(
     }
 }
 
-private fun localizedContext(context: Context, language: AppLanguage): Context {
-    val languageTag = language.languageTag ?: return context
+internal fun localizedContext(context: Context): Context {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return context
+    val languageTag = UserPreferences(context).appLanguage.languageTag ?: return context
     val locale = Locale.forLanguageTag(languageTag)
     val configuration = Configuration(context.resources.configuration).apply {
         setLocale(locale)
@@ -166,13 +168,11 @@ private fun localizedContext(context: Context, language: AppLanguage): Context {
 
 @Composable
 internal fun UpdateSystemBarAppearance(darkTheme: Boolean) {
-    val activity = requireNotNull(LocalActivity.current) as ComponentActivity
+    val activity = requireNotNull(LocalActivity.current)
     LaunchedEffect(activity, darkTheme) {
-        val style = if (darkTheme) {
-            SystemBarStyle.dark(Color.TRANSPARENT)
-        } else {
-            SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
+            isAppearanceLightStatusBars = !darkTheme
+            isAppearanceLightNavigationBars = !darkTheme
         }
-        activity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
     }
 }

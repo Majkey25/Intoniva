@@ -1,0 +1,2 @@
+Find a tuning with mixed sharps and flats, such as Eb / G# / Db. Add octaves only where you need them, as in E2-A-D3.
+The tuner skips unnecessary calculations during silence and processes harmonics in fewer passes.

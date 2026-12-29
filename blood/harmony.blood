@@ -1,0 +1,90 @@
+namespace intoniva
+
+priv fn normalize(mut values: [f32]) {
+    let sum: f64 = 0.0
+    for v in values { sum += v.to_f64() * v.to_f64() }
+    if sum > 0.0 {
+        let norm = std.f64.sqrt(sum)
+        for value in mut values { value = (value.to_f64() / norm).to_f32() }
+    }
+}
+
+// 88 piano keys, from MIDI 21 to 108. Preserve f32 rounding before
+// normalization. The chord decoder averages the unnormalized pitch classes.
+@export("intoniva_harmony")
+pub fn harmony(notes: [f32], weight: f32, mut harmonics: [f32], mut chroma: [f32], mut bass: [f32]) -> i32 {
+    if notes.len() != 88 || harmonics.len() != 88 || chroma.len() != 12 || bass.len() != 12 ||
+        !(weight >= 0.0 && weight <= 1.0) { return 0 }
+    let offsets: [u64; 6] = [0, 12, 19, 24, 28, 31]
+    let weights: [f32; 6] = [1.0, 0.707, 0.577, 0.5, 0.447, 0.408]
+    for i in 0..notes.len() {
+        let score: f32 = 0.0
+        let support: u32 = 0
+        for j in 0..offsets.len() {
+            let k = i + offsets[j]
+            if k >= notes.len() { break }
+            score += weights[j] * notes[k]
+            if notes[k] >= 0.04 { support += 1 }
+        }
+        harmonics[i] = score + support.to_f32() * 0.12
+    }
+    normalize(mut harmonics)
+    let blend: [f32; 88] = [0.0; 88]
+    for i in 0..notes.len() {
+        blend[i] = (1.0 - weight) * notes[i] + weight * harmonics[i]
+    }
+    normalize(mut blend)
+    for i in 0..chroma.len() {
+        chroma[i] = 0.0
+        bass[i] = 0.0
+    }
+    for i in 0..blend.len() {
+        let key = (i + 21) % 12
+        chroma[key] += blend[i]
+        if i + 21 <= 60 {
+            let rolloff: f32 = 1.0 / (1.0 + 0.08 * i.to_f32())
+            bass[key] += blend[i] * rolloff
+        }
+    }
+    1
+}
+
+// Rows contain root, chord mask, extension mask and prior cost in thousandths.
+// Score the whole bank per call so the host can resolve ties and transitions.
+@export("intoniva_scores")
+pub fn scores(chroma: [f32], bass: [f32], heard: u32, bank: [u32], mut out: [f64]) -> i32 {
+    if chroma.len() != 12 || bass.len() != 12 || bank.len() != out.len() * 4 { return 0 }
+    for i in 0..out.len() {
+        let root = bank[i*4].to_u64()
+        let mask = bank[i*4 + 1]
+        let extension = bank[i*4 + 2]
+        let cost = bank[i*4 + 3].to_f64() / 1000.0
+        if root >= 12 || mask == 0 || mask >= 4095 { return 0 }
+        let active = mask & heard
+        if active == 0 || (active & (active-1)) == 0 {
+            out[i] = 0.0
+            continue
+        }
+        let inside: f64 = 0.0
+        let outside: f64 = 0.0
+        let minimum: f64 = std.f64.INFINITY
+        let count: u32 = 0
+        let bonus: f64 = 0.0
+        for key in 0..chroma.len() {
+            let bit: u32 = 1 << key.to_u32()
+            let v = chroma[key].to_f64()
+            if (mask & bit) != 0 {
+                inside += v
+                count += 1
+                minimum = std.f64.min(minimum, v)
+            } else {
+                outside += v
+            }
+            if (extension & bit) != 0 { bonus += 0.15 * v }
+        }
+        let score = 0.60 * (inside / count.to_f64()) + 0.15 * minimum + 0.10 * bass[root].to_f64() -
+            0.35 * (outside / (12 - count).to_f64()) + bonus - cost
+        out[i] = std.f64.clamp(score, 0.0, 1.0)
+    }
+    1
+}
