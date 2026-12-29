@@ -41,7 +41,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -78,6 +77,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.tuneitall.tuner.R
 import com.tuneitall.tuner.ui.theme.mutedBackgroundColor
 import com.tuneitall.tuner.ui.theme.errorBackgroundColor
@@ -112,6 +112,7 @@ fun MetronomeScreen(
     var showTempoSong by rememberSaveable { mutableStateOf(false) }
     val tempoSectionState = stringResource(if (showTempoSong) R.string.section_expanded else R.string.section_collapsed)
     val scrollState = rememberScrollState()
+    val focusManager = LocalFocusManager.current
     val songLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let(onLoadTempoSong)
     }
@@ -128,7 +129,13 @@ fun MetronomeScreen(
         Header(onOpenSettings)
         BpmControl(state, onBpmChange)
         PhysicalMetronome(state.playing, phaseProvider)
-        PlaybackControls(state, onTap, onStart, onStop)
+        PlaybackControls(state, onTap = {
+            focusManager.clearFocus()
+            onTap()
+        }, onStart = {
+            focusManager.clearFocus()
+            onStart()
+        }, onStop = onStop)
         RhythmSummary(state, onClick = { showQuickSettings = true })
         OutlinedButton(
             onClick = { showTempoSong = !showTempoSong },
@@ -147,7 +154,10 @@ fun MetronomeScreen(
             TempoSongPanel(
                 state = state,
                 onChooseAudio = { songLauncher.launch(arrayOf("audio/*")) },
-                onApplyDetectedTempo = onApplyDetectedTempo,
+                onApplyDetectedTempo = {
+                    focusManager.clearFocus()
+                    onApplyDetectedTempo()
+                },
             )
         }
         Spacer(Modifier.height(4.dp))
@@ -266,13 +276,17 @@ private fun BpmControl(state: MetronomeUiState, onBpmChange: (Int) -> Unit) {
     var bpmText by rememberSaveable { mutableStateOf(state.settings.bpm.value.toString()) }
     var focused by remember { mutableStateOf(false) }
 
-    fun commitBpm() {
-        val bpm = bpmText.toIntOrNull()?.coerceIn(20, 400) ?: state.settings.bpm.value
-        bpmText = bpm.toString()
-        onBpmChange(bpm)
+    val bpm = if (focused) bpmText.toIntOrNull()?.coerceIn(20, 400) ?: state.settings.bpm.value
+        else state.settings.bpm.value
+
+    fun applyBpm(value: Int) {
+        bpmText = value.toString()
+        focused = false
+        focusManager.clearFocus()
+        onBpmChange(value)
     }
 
-    LaunchedEffect(state.settings.bpm.value) {
+    LaunchedEffect(state.settings.bpm.value, focused) {
         if (!focused) bpmText = state.settings.bpm.value.toString()
     }
     Row(
@@ -284,8 +298,8 @@ private fun BpmControl(state: MetronomeUiState, onBpmChange: (Int) -> Unit) {
                 label = "−",
                 description = stringResource(R.string.metronome_decrease_bpm),
                 tag = "metronome_bpm_decrease",
-                enabled = state.settings.bpm.value > 20,
-                onRepeat = { onBpmChange(state.settings.bpm.value - 1) },
+                enabled = bpm > 20,
+                onRepeat = { applyBpm(bpm - 1) },
             )
             Spacer(Modifier.width(8.dp))
             OutlinedTextField(
@@ -300,8 +314,7 @@ private fun BpmControl(state: MetronomeUiState, onBpmChange: (Int) -> Unit) {
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = {
-                    commitBpm()
-                    focusManager.clearFocus()
+                    applyBpm(bpm)
                 }),
                 textStyle = MaterialTheme.typography.headlineMedium.copy(
                     color = MaterialTheme.colorScheme.onBackground,
@@ -311,7 +324,10 @@ private fun BpmControl(state: MetronomeUiState, onBpmChange: (Int) -> Unit) {
                 modifier = Modifier
                     .width(156.dp)
                     .onFocusChanged {
-                        if (focused && !it.isFocused) commitBpm()
+                        if (focused && !it.isFocused) {
+                            bpmText = bpm.toString()
+                            onBpmChange(bpm)
+                        }
                         focused = it.isFocused
                     }
                     .semantics { contentDescription = bpmDescription }
@@ -322,9 +338,29 @@ private fun BpmControl(state: MetronomeUiState, onBpmChange: (Int) -> Unit) {
                 label = "+",
                 description = stringResource(R.string.metronome_increase_bpm),
                 tag = "metronome_bpm_increase",
-                enabled = state.settings.bpm.value < 400,
-                onRepeat = { onBpmChange(state.settings.bpm.value + 1) },
+                enabled = bpm < 400,
+                onRepeat = { applyBpm(bpm + 1) },
             )
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        TempoRatio("½×", R.string.tempo_half, "tempo_half", bpm >= 40) { applyBpm((bpm + 1) / 2) }
+        TempoRatio("2×", R.string.tempo_double, "tempo_double", bpm <= 200) { applyBpm(bpm * 2) }
+    }
+}
+
+@Composable
+private fun TempoRatio(label: String, @StringRes description: Int, tag: String, enabled: Boolean, onClick: () -> Unit) {
+    val action = stringResource(description)
+    androidx.compose.material3.TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.width(96.dp).heightIn(min = 48.dp)
+            .semantics { contentDescription = action }.testTag(tag),
+    ) {
+        Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -381,7 +417,7 @@ private fun PhysicalMetronome(playing: Boolean, phaseProvider: () -> Double) {
     val currentPhaseProvider by rememberUpdatedState(phaseProvider)
     val phase = remember { mutableFloatStateOf(0f) }
 
-    DisposableEffect(playing) {
+    LifecycleStartEffect(playing) {
         val choreographer = Choreographer.getInstance()
         val callback = if (playing) {
             object : Choreographer.FrameCallback {
@@ -395,7 +431,7 @@ private fun PhysicalMetronome(playing: Boolean, phaseProvider: () -> Double) {
             phase.floatValue = 0f
             null
         }
-        onDispose { callback?.let(choreographer::removeFrameCallback) }
+        onStopOrDispose { callback?.let(choreographer::removeFrameCallback) }
     }
 
     Box(

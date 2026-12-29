@@ -136,9 +136,7 @@ Write-Output $signatureResult.Trim()
 
 $archive = [IO.Compression.ZipFile]::OpenRead($aab)
 try {
-    if (@($archive.Entries | Where-Object FullName -Like 'base/lib/*.so').Count -ne 0) {
-        throw 'Optimized release must not contain unused native libraries'
-    }
+    $packaged = @($archive.Entries | Where-Object FullName -Like 'base/lib/*.so' | ForEach-Object FullName)
     foreach ($dex in @($archive.Entries | Where-Object FullName -Like 'base/dex/*.dex')) {
         if ($dex.Length -gt 64MB) { throw 'DEX exceeds inspection limit' }
         $reader = [IO.BinaryReader]::new($dex.Open())
@@ -202,6 +200,21 @@ if ([string]::IsNullOrWhiteSpace($versionCode) -or [string]::IsNullOrWhiteSpace(
 if (($ExpectedVersion -and $versionName -ne $ExpectedVersion) -or
     ($ExpectedVersionCode -and $versionCode -ne $ExpectedVersionCode)) {
     throw "Bundle version differs from approved release"
+}
+# Builds before version code 64 shipped no native libraries.
+$libraries = @()
+if ([int]$versionCode -ge 64) {
+    $libraries = @(
+        'base/lib/arm64-v8a/libintoniva.so'
+        'base/lib/arm64-v8a/libintoniva_jni.so'
+        'base/lib/armeabi-v7a/libintoniva_jni.so'
+        'base/lib/x86/libintoniva_jni.so'
+        'base/lib/x86_64/libintoniva_jni.so'
+    )
+}
+if ($packaged.Count -ne $libraries.Count -or
+    ($libraries.Count -gt 0 -and (Compare-Object $libraries $packaged -CaseSensitive))) {
+    throw 'Unexpected native library set in release bundle'
 }
 if ('android.permission.INTERNET' -in $permissions) {
     throw "INTERNET permission must not be present"

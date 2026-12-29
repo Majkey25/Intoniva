@@ -43,6 +43,18 @@ fun CustomTuningScreen(
     onSave: (TuningPreset) -> Unit,
     onBack: () -> Unit,
 ) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        SecondaryHeader(stringResource(R.string.custom_tuning), onBack)
+        CustomTuningForm(existing, customCount, onSave)
+    }
+}
+
+@Composable
+private fun CustomTuningForm(
+    existing: List<TuningPreset>,
+    customCount: Int,
+    onSave: (TuningPreset) -> Unit,
+) {
     var name by rememberSaveable { mutableStateOf("") }
     var instrument by rememberSaveable { mutableStateOf(Instrument.GUITAR) }
     var stringCount by rememberSaveable { mutableIntStateOf(6) }
@@ -64,11 +76,9 @@ fun CustomTuningScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxSize()
-            .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(top = 12.dp),
     ) {
-        SecondaryHeader(stringResource(R.string.custom_tuning), onBack)
         OutlinedTextField(
             value = name,
             onValueChange = { name = it.take(MAX_NAME_LENGTH) },

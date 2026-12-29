@@ -147,7 +147,7 @@ class StoreScreenshotTest {
             favoriteIds = setOf(tuning.id), customTunings = emptyList(), reading = reading,
             microphoneGranted = true, microphonePermanentlyDenied = false, listening = true,
             referenceTonePlaying = false, error = null, tuningConfirmed = true,
-        )
+        ).let { it.copy(checkedStrings = it.checksAfter(reading, confirmed = true)) }
     }
 
     @Composable
@@ -165,7 +165,9 @@ class StoreScreenshotTest {
             Box(Modifier.fillMaxSize().padding(padding)) {
                 when (index) {
                     0, 1 -> TunerScreen(tuner, {}, {}, {}, {}, {}, {})
-                    2 -> TuningLibraryScreen(TuningCatalog.presets, setOf(tuning.id), NoteNotation.SHARPS, {}, {}, {}, {})
+                    2 -> TuningLibraryScreen(
+                        TuningCatalog.presets, setOf(tuning.id), NoteNotation.SHARPS, {}, {}, {}, {}, current = tuning,
+                    )
                     3 -> MetronomeScreen(
                         state = MetronomeUiState(), phaseProvider = { 0.0 }, onBpmChange = {},
                         onTap = {}, onStart = {}, onStop = {}, onOpenSettings = {},

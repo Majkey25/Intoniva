@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,16 +35,21 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.tuneitall.tuner.R
 import com.tuneitall.tuner.model.Instrument
+import com.tuneitall.tuner.model.MidiNote
 import com.tuneitall.tuner.model.TuningPreset
 import com.tuneitall.tuner.storage.NoteNotation
-import java.util.Locale
+import com.tuneitall.tuner.tuner.retuneStarts
 
 @Composable
 fun TuningLibraryScreen(
@@ -56,20 +62,19 @@ fun TuningLibraryScreen(
     onBack: () -> Unit,
     customIds: Set<String> = emptySet(),
     onDeleteCustom: (String) -> Unit = {},
+    current: TuningPreset? = null,
+    knownNotes: List<MidiNote> = current?.notesLowToHigh.orEmpty(),
 ) {
-    var query by remember { mutableStateOf("") }
-    var instrument by remember { mutableStateOf<Instrument?>(null) }
-    var stringCount by remember { mutableStateOf<Int?>(null) }
-    var favoritesOnly by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var instrument by rememberSaveable { mutableStateOf<Instrument?>(null) }
+    var stringCount by rememberSaveable { mutableStateOf<Int?>(null) }
+    var favoritesOnly by rememberSaveable { mutableStateOf(false) }
     var pendingDeletion by remember { mutableStateOf<TuningPreset?>(null) }
     val textButtonColors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onBackground)
-    val filtered = presets.filter { preset ->
-        val normalizedQuery = query.trim().lowercase(Locale.ROOT)
-        (normalizedQuery.isEmpty() || preset.name.lowercase(Locale.ROOT).contains(normalizedQuery)) &&
-            (instrument == null || preset.instrument == instrument) &&
-            (stringCount == null || preset.notesLowToHigh.size == stringCount) &&
-            (!favoritesOnly || preset.id in favoriteIds)
-    }.sortedByDescending { preset -> preset.id in favoriteIds }
+    val index = remember(presets) { TuningSearch(presets) }
+    val filtered = remember(index, query, instrument, stringCount, favoritesOnly, favoriteIds) {
+        index.find(query, instrument, stringCount, favoritesOnly, favoriteIds)
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -88,9 +93,18 @@ fun TuningLibraryScreen(
                     value = query,
                     onValueChange = { query = it },
                     label = { Text(stringResource(R.string.search_tunings)) },
+                    placeholder = { Text("EADGBE") },
+                    leadingIcon = { Icon(painterResource(R.drawable.ic_search_tunings), null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(painterResource(R.drawable.ic_clear_search), stringResource(R.string.clear_search))
+                            }
+                        }
+                    },
                     colors = outlinedFieldColors(),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("tuning_search"),
                 )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
@@ -164,17 +178,46 @@ fun TuningLibraryScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(16.dp),
                 )
+                TextButton(
+                    onClick = {
+                        query = ""
+                        instrument = null
+                        stringCount = null
+                        favoritesOnly = false
+                    },
+                    colors = textButtonColors,
+                    modifier = Modifier.testTag("reset_tuning_filters"),
+                ) { Text(stringResource(R.string.reset_tuning_filters)) }
             }
         } else {
             items(filtered, key = TuningPreset::id) { preset ->
+                val selected = preset.id == current?.id
+                val starts = current?.let { retuneStarts(it, knownNotes, preset) }
+                val changes = starts.orEmpty().indices.filter { starts?.get(it) != preset.notesLowToHigh[it] }
+                val retuneText = if (changes.isEmpty()) null else {
+                    pluralStringResource(R.plurals.strings_to_retune, changes.size, changes.size)
+                }
                 ListItem(
-                    headlineContent = { Text(preset.name) },
+                    headlineContent = { Text(preset.name, fontWeight = if (selected) FontWeight.Bold else null) },
                     supportingContent = {
+                        val changed = SpanStyle(MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                         Text(
-                            "${instrumentName(preset.instrument)} · " +
-                                preset.notesLowToHigh.joinToString("  ") { formatNote(it, notation) },
+                            buildAnnotatedString {
+                                append("${instrumentName(preset.instrument)} · ")
+                                preset.notesLowToHigh.forEachIndexed { index, note ->
+                                    if (index > 0) append("  ")
+                                    if (index in changes) {
+                                        withStyle(changed) { append(formatNote(note, notation)) }
+                                    } else {
+                                        append(formatNote(note, notation))
+                                    }
+                                }
+                            },
                         )
                     },
+                    leadingContent = if (selected) {
+                        { Icon(painterResource(R.drawable.ic_pitch_check), null, Modifier.size(24.dp)) }
+                    } else null,
                     trailingContent = {
                         val favoriteDescription = stringResource(
                             if (preset.id in favoriteIds) {
@@ -184,15 +227,12 @@ fun TuningLibraryScreen(
                             },
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(
+                            FavoriteButton(
+                                selected = preset.id in favoriteIds,
+                                description = "$favoriteDescription: ${preset.name}",
                                 onClick = { onToggleFavorite(preset.id) },
-                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-                                modifier = Modifier.semantics {
-                                    contentDescription = "$favoriteDescription: ${preset.name}"
-                                },
-                            ) {
-                                Text(if (preset.id in favoriteIds) "★" else "☆")
-                            }
+                                modifier = Modifier.testTag("favorite_${preset.id}"),
+                            )
                             if (preset.id in customIds) {
                                 TextButton(
                                     onClick = { pendingDeletion = preset },
@@ -204,7 +244,13 @@ fun TuningLibraryScreen(
                             }
                         }
                     },
-                    modifier = Modifier.clickable { onSelect(preset) }.testTag("tuning_item_${preset.id}"),
+                    modifier = Modifier
+                        .clickable { onSelect(preset) }
+                        .semantics {
+                            this.selected = selected
+                            if (retuneText != null) stateDescription = retuneText
+                        }
+                        .testTag("tuning_item_${preset.id}"),
                 )
             }
         }
@@ -261,3 +307,13 @@ fun SecondaryHeader(title: String, onBack: () -> Unit) {
 
 @Composable
 internal fun secondaryHeaderContentColor() = MaterialTheme.colorScheme.onBackground
+
+@Composable
+internal fun FavoriteButton(selected: Boolean, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(onClick = onClick, modifier = modifier) {
+        Icon(
+            painterResource(if (selected) R.drawable.ic_star_filled else R.drawable.ic_star_outline),
+            contentDescription = description,
+        )
+    }
+}

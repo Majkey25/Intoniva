@@ -1,0 +1,4 @@
+Ladička ukazuje frekvenci a poradí, jestli tón zvýšit, nebo snížit. Jakmile tón drží, označí naladěnou strunu fajfkou.
+Ladění najdeš podle názvu i tónů, třeba EADGBE nebo D A D G A D.
+Jedním klepnutím nastavíš poloviční nebo dvojnásobné tempo. Plus a minus teď vycházejí z právě napsané hodnoty.
+Při ručním ladění zůstane vybraná správná struna, i když dvě znějí stejně.

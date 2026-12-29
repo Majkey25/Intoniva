@@ -24,18 +24,22 @@ import com.tuneitall.tuner.audio.TunerProfile
 import com.tuneitall.tuner.audio.YinPitchDetector
 import com.tuneitall.tuner.audio.isDetectorVoiced
 import com.tuneitall.tuner.model.HeadstockLayout
+import com.tuneitall.tuner.model.MidiNote
 import com.tuneitall.tuner.model.ReferencePitch
 import com.tuneitall.tuner.model.TuningCatalog
 import com.tuneitall.tuner.model.TuningPreset
 import com.tuneitall.tuner.storage.NoteNotation
+import com.tuneitall.tuner.storage.SavedStrings
 import com.tuneitall.tuner.storage.UserPreferences
 import com.tuneitall.tuner.tuner.InTuneConfirmationTracker
 import com.tuneitall.tuner.tuner.MusicMath
+import com.tuneitall.tuner.tuner.StringMatch
 import com.tuneitall.tuner.tuner.TunerEngine
 import com.tuneitall.tuner.tuner.TunerMode
 import com.tuneitall.tuner.tuner.TunerReading
 import com.tuneitall.tuner.tuner.TunerReadingRetainer
 import com.tuneitall.tuner.tuner.pitchSearchRange
+import com.tuneitall.tuner.tuner.withinReach
 import com.tuneitall.tuner.ui.theme.ThemeMode
 import com.tuneitall.tuner.ui.theme.AppearanceSettings
 import kotlinx.coroutines.CancellationException
@@ -80,10 +84,201 @@ data class TunerUiState(
         activeSource = null,
     ),
     val tuningConfirmed: Boolean = false,
+    val checkedStrings: Set<Int> = emptySet(),
+    /** Last known note of each string after a tuning change. Null when every string should match [tuning]. */
+    val startNotes: List<MidiNote>? = null,
+    /** Strings without a reliable note, because the record is missing or old. The player has to confirm them. */
+    val unconfirmedStrings: Set<Int> = emptySet(),
+    /** The player tapped a string during a retune. Manual is active only until that string is in tune. */
+    val autoPaused: Boolean = false,
 ) {
     val sensitivity: DetectionSensitivity
         get() = audioSettings.sensitivity
+
+    val knownNotes: List<MidiNote>
+        get() = startNotes ?: tuning.notesLowToHigh
+
+    /**
+     * The strings that Auto cannot follow. They include a string that is too far from its target, because that is
+     * probably another instrument.
+     */
+    val unsureStrings: Set<Int>
+        get() {
+            val starts = startNotes ?: return unconfirmedStrings
+            return unconfirmedStrings +
+                starts.indices.filterNot { withinReach(starts[it], tuning.notesLowToHigh[it]) }
+        }
+
+    /** The start notes that the player can confirm at once. Null when there are none or a string is out of reach. */
+    val resumableNotes: List<MidiNote>?
+        get() = startNotes?.takeIf { starts ->
+            starts.zip(tuning.notesLowToHigh).all { (start, target) -> withinReach(start, target) }
+        }
+
+    /** What the next session has to know. Checks matter only until every string has reached the new tuning. */
+    val savedStrings: SavedStrings
+        get() = SavedStrings(
+            notes = knownNotes,
+            unconfirmed = unconfirmedStrings,
+            checked = if (startNotes == null && unconfirmedStrings.isEmpty()) emptySet() else checkedStrings,
+        )
+
+    /**
+     * Semitones each string still has to move, negative for down. An unsure string gets no plan. Empty when nothing is
+     * pending.
+     */
+    val pendingMoves: List<Int>
+        get() {
+            val unsure = unsureStrings
+            return startNotes?.mapIndexed { index, start ->
+                if (index in unsure) 0 else tuning.notesLowToHigh[index].value - start.value
+            }.orEmpty()
+        }
+
+    /**
+     * The best string to retune next. Lowering starts with the lowest string and raising with the highest, so a moving
+     * string does not pass a note that its neighbor still has.
+     */
+    val nextString: Int?
+        get() {
+            val moves = pendingMoves
+            return moves.indices.firstOrNull { moves[it] < 0 } ?: moves.indices.lastOrNull { moves[it] > 0 }
+        }
+
+    /** Finish the active string before suggesting another one. */
+    val hintedString: Int?
+        get() = nextString?.takeIf {
+            when (mode) {
+                TunerMode.MANUAL -> selectedString in checkedStrings
+                TunerMode.AUTO -> reading == null || tuningConfirmed
+                TunerMode.CHROMATIC -> false
+            }
+        }
+
+    /** In Manual, the nearest match means that the pitch fits another string and not the selected one. */
+    val TunerReading.fromOtherString: Boolean
+        get() = mode == TunerMode.MANUAL && match == StringMatch.NEAREST
+
+    /**
+     * True when the tapped string is in tune and no longer sounds. While it sounds, Auto could ask about the same
+     * string again.
+     */
+    val resumesAuto: Boolean
+        get() = autoPaused && selectedString in checkedStrings && reading?.fromOtherString != false
+
+    fun withMode(mode: TunerMode): TunerUiState =
+        copy(mode = mode, autoPaused = false, reading = null, tuningConfirmed = false)
+
+    /**
+     * Keeps what is known about the strings. A player can look at several tunings before turning a peg, even at one
+     * that the strings cannot reach.
+     */
+    fun withTuning(next: TuningPreset): TunerUiState {
+        val sameStrings = next.instrument == tuning.instrument &&
+            next.notesLowToHigh.size == tuning.notesLowToHigh.size
+        return withMode(if (autoPaused) TunerMode.AUTO else mode).copy(
+            tuning = next,
+            startNotes = knownNotes.takeIf { sameStrings && it != next.notesLowToHigh },
+            unconfirmedStrings = if (sameStrings) unconfirmedStrings else unconfirmedWithoutRecord(next),
+            checkedStrings = if (next == tuning) checkedStrings else emptySet(),
+            selectedString = 0,
+        )
+    }
+
+    /** Restores the strings of [tuning]. An old, damaged or missing record needs the player's confirmation. */
+    fun withSavedStrings(saved: SavedStrings?): TunerUiState {
+        val targets = tuning.notesLowToHigh
+        if (saved == null || saved.notes.size != targets.size) {
+            val unsure = if (saved == null) unconfirmedWithoutRecord(tuning) else targets.indices.toSet()
+            return restoringMode(unsure).copy(
+                startNotes = null,
+                unconfirmedStrings = unsure,
+                checkedStrings = emptySet(),
+            )
+        }
+        val moving = targets.indices.filter { saved.notes[it] != targets[it] }
+        val unsure = if (saved.expired) saved.unconfirmed + moving else saved.unconfirmed
+        return restoringMode(unsure).copy(
+            startNotes = saved.notes.takeIf { moving.isNotEmpty() },
+            unconfirmedStrings = unsure,
+            checkedStrings = if (saved.expired) emptySet() else saved.checked,
+        )
+    }
+
+    // A manual selection from the previous session cannot confirm an unknown string.
+    private fun restoringMode(unsure: Set<Int>): TunerUiState =
+        if (mode == TunerMode.MANUAL && unsure.isNotEmpty()) withMode(TunerMode.AUTO) else this
+
+    /** Once the tracker resets, only the player can resolve a pitch beyond the target. */
+    internal fun withUnresolvedPegs(pegs: Set<Int>): TunerUiState =
+        if (pegs.isEmpty()) this else copy(
+            unconfirmedStrings = unconfirmedStrings + pegs,
+            checkedStrings = checkedStrings - pegs,
+        )
+
+    /** The player says where all strings are: still at [startNotes], or already close to [tuning]. */
+    fun withConfirmedStrings(atStartNotes: Boolean): TunerUiState = withMode(mode).copy(
+        startNotes = if (atStartNotes) startNotes else null,
+        unconfirmedStrings = emptySet(),
+    )
+
+    /** During a retune, a tap in Auto pauses it for one string. That string needs a new check before Auto continues. */
+    fun withSelectedString(index: Int): TunerUiState {
+        val retuning = startNotes != null || unconfirmedStrings.isNotEmpty()
+        val pausesAuto = autoPaused || mode == TunerMode.AUTO && retuning
+        return withMode(TunerMode.MANUAL).copy(
+            selectedString = index,
+            autoPaused = pausesAuto,
+            // A tap answering the ambiguity prompt identifies the peg, not its starting pitch.
+            unconfirmedStrings = if (pausesAuto && reading?.match == StringMatch.AMBIGUOUS) {
+                unconfirmedStrings + index
+            } else {
+                unconfirmedStrings
+            },
+            checkedStrings = if (pausesAuto) checkedStrings - index else checkedStrings,
+        )
+    }
+
+    /** Stores the confirmed strings. From now on, each of them starts at its target. */
+    fun withChecks(checks: Set<Int>): TunerUiState {
+        val targets = tuning.notesLowToHigh
+        val settled = startNotes?.mapIndexed { index, start -> if (index in checks) targets[index] else start }
+        return copy(
+            checkedStrings = checks,
+            startNotes = settled?.takeIf { it != targets },
+            unconfirmedStrings = unconfirmedStrings - checks,
+        )
+    }
+
+    fun withoutReading(): TunerUiState = copy(reading = null, tuningConfirmed = false, checkedStrings = emptySet())
+
+    val activeStringIndex: Int?
+        get() = stringIndex(reading)
+
+    private fun stringIndex(sample: TunerReading?): Int? = when (mode) {
+        TunerMode.MANUAL -> selectedString
+        TunerMode.CHROMATIC -> null
+        TunerMode.AUTO -> sample?.takeIf { it.match != StringMatch.AMBIGUOUS }?.target?.let { target ->
+            // Two strings in unison need an explicit selection.
+            val notes = tuning.notesLowToHigh
+            notes.indexOf(target).takeIf { it >= 0 && it == notes.lastIndexOf(target) }
+        }
+    }
+
+    fun checksAfter(sample: TunerReading?, confirmed: Boolean, previous: Set<Int> = checkedStrings): Set<Int> {
+        if (sample == null) return previous
+        val index = stringIndex(sample) ?: return previous
+        return when {
+            confirmed && sample.inTune && index !in previous -> previous + index
+            !confirmed && !sample.inTune && !sample.fromOtherString && index in previous -> previous - index
+            else -> previous
+        }
+    }
 }
+
+/** The usual tuning of an instrument needs no question. Any other one can be an unfinished retune. */
+private fun unconfirmedWithoutRecord(tuning: TuningPreset): Set<Int> =
+    if (TuningCatalog.isStandard(tuning)) emptySet() else tuning.notesLowToHigh.indices.toSet()
 
 internal fun sameDetectionContext(captured: TunerUiState, current: TunerUiState): Boolean =
     current.mode == captured.mode &&
@@ -104,6 +299,7 @@ private data class DetectionResult(
     val captured: DetectionCallbackToken,
     val reading: TunerReading?,
     val confirmed: Boolean,
+    val checkedStrings: Set<Int>,
     val revision: Long,
 )
 
@@ -135,12 +331,13 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
     private val detector = YinPitchDetector()
     private val noiseFloor = AdaptiveNoiseFloor()
     private val pitchTracker = PitchTracker()
-    private val engine = TunerEngine()
+    private val engine = TunerEngine(SystemClock::elapsedRealtime)
     private val tonePlayer = ReferenceTonePlayer()
     private val confirmationPlayer = ConfirmationChimePlayer()
     private val confirmationTracker = InTuneConfirmationTracker()
     private val readingRetainer = TunerReadingRetainer()
     private val feedbackInputGate = FeedbackInputGate()
+    private val referenceInputGate = FeedbackInputGate()
     private val pitchPipelineLock = Any()
     @Volatile
     private var audioSessionGeneration = 0L
@@ -187,9 +384,11 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
             referenceTonePlaying = false,
             error = null,
             audioSettings = preferences.tunerAudioSettings,
-        ),
+        ).withSavedStrings(preferences.savedStrings),
     )
     val uiState: StateFlow<TunerUiState> = mutableUiState.asStateFlow()
+    private var savedTuning = initialTuning.id to mutableUiState.value.savedStrings
+    private var stringChecks: Set<Int> = mutableUiState.value.checkedStrings
 
     init {
         audioControlScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -268,7 +467,16 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
                 microphonePermanentlyDenied = if (granted) false else it.microphonePermanentlyDenied,
             )
         }
+        expireStartNotes()
         startAudioIfReady()
+    }
+
+    /** The process can outlive an unfinished retune, so a restart is not the only time to check its age. */
+    private fun expireStartNotes() {
+        val state = mutableUiState.value
+        if (state.startNotes == null && state.unconfirmedStrings.isEmpty()) return
+        val saved = preferences.savedStrings?.takeIf { it.expired } ?: return
+        updateDetectionContext { it.withSavedStrings(saved) }
     }
 
     fun onStop() {
@@ -313,34 +521,28 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
     fun selectMode(mode: TunerMode) {
         stopReferenceTone()
         preferences.mode = mode
-        updateDetectionContext { it.copy(mode = mode, reading = null, tuningConfirmed = false) }
+        updateDetectionContext { it.withMode(mode) }
     }
 
     fun selectStringAndPlayReference(index: Int) {
         require(index in mutableUiState.value.tuning.notesLowToHigh.indices) {
             "Selected string is outside the active tuning"
         }
-        preferences.mode = TunerMode.MANUAL
-        updateDetectionContext {
-            it.copy(mode = TunerMode.MANUAL, selectedString = index, reading = null, tuningConfirmed = false)
-        }
-        playReferenceTone()
+        val choosing = mutableUiState.value.guidance().cue == TunerCue.CHOOSE_STRING
+        updateDetectionContext { it.withSelectedString(index) }
+        if (!mutableUiState.value.autoPaused) preferences.mode = TunerMode.MANUAL
+        if (!choosing) playReferenceTone()
     }
 
     fun selectTuning(tuning: TuningPreset) {
         stopReferenceTone()
         val layout = mutableUiState.value.headstockLayout.takeIf { it in tuning.layouts } ?: tuning.layouts.first()
-        preferences.lastTuningId = tuning.id
         preferences.headstockLayout = layout
-        updateDetectionContext {
-            it.copy(
-                tuning = tuning,
-                selectedString = 0,
-                headstockLayout = layout,
-                reading = null,
-                tuningConfirmed = false,
-            )
-        }
+        updateDetectionContext { it.withTuning(tuning).copy(headstockLayout = layout) }
+    }
+
+    fun confirmStrings(atStartNotes: Boolean) {
+        updateDetectionContext { it.withConfirmedStrings(atStartNotes) }
     }
 
     fun setHeadstockLayout(layout: HeadstockLayout) {
@@ -360,8 +562,17 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
         stopReferenceTone()
         preferences.referencePitch = referencePitch
         updateDetectionContext {
-            it.copy(referencePitch = referencePitch, reading = null, tuningConfirmed = false)
+            it.copy(
+                referencePitch = referencePitch,
+                reading = null,
+                tuningConfirmed = false,
+                checkedStrings = if (referencePitch == it.referencePitch) it.checkedStrings else emptySet(),
+            )
         }
+    }
+
+    fun resetStringChecks() {
+        updateDetectionContext { it.withoutReading() }
     }
 
     fun setSensitivity(sensitivity: DetectionSensitivity) {
@@ -381,6 +592,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
             updateDetectionContextLocked {
                 it.copy(
                     audioSettings = settings,
+                    checkedStrings = emptySet(),
                     listening = if (sourceChanged) false else it.listening,
                     audioInputCapabilities = if (sourceChanged) {
                         it.audioInputCapabilities.copy(activeSource = null)
@@ -464,6 +676,8 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
         tonePlayer.stop {
             synchronized(pitchPipelineLock) {
                 if (!isCurrentReference(generation) || !mutableUiState.value.referenceTonePlaying) return@synchronized
+                // Skip the speaker tail before assembling fresh microphone windows.
+                referenceInputGate.suppress(SystemClock.elapsedRealtime(), REFERENCE_TONE_TAIL_MILLIS)
                 updateDetectionContextLocked { it.copy(referenceTonePlaying = false) }
             }
         }
@@ -506,6 +720,8 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
                     captured.state.tuning,
                     captured.state.selectedString,
                     captured.state.referencePitch,
+                    captured.state.startNotes,
+                    captured.state.unsureStrings,
                 )
                 val settings = captured.state.audioSettings
                 val feedbackActive = !feedbackInputGate.accepts(SystemClock.elapsedRealtime())
@@ -548,6 +764,8 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
                             selectedString = captured.state.selectedString,
                             referencePitch = captured.state.referencePitch,
                             settings = settings,
+                            startNotes = captured.state.startNotes,
+                            unsureStrings = captured.state.unsureStrings,
                         )
                     }
                     publishReadingLocked(captured, rawReading, SystemClock.elapsedRealtime())
@@ -588,8 +806,12 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
             settings.confirmationMillis,
         )
         pendingConfirmation = confirmationTracker.isConfirmed && (pendingConfirmation || playConfirmation)
+        // The channel may skip a short-lived confirmation. Accumulate real samples before conflation.
+        stringChecks = captured.state.checksAfter(rawReading, confirmationTracker.isConfirmed, stringChecks)
         detectionResultRevision++
-        detectionResults.trySend(DetectionResult(captured, displayReading, confirmationTracker.isConfirmed, detectionResultRevision))
+        detectionResults.trySend(
+            DetectionResult(captured, displayReading, confirmationTracker.isConfirmed, stringChecks, detectionResultRevision),
+        )
     }
 
     private fun applyDetectionResult(result: DetectionResult) {
@@ -605,8 +827,9 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
                 detectionContextRevision,
             ) {
                 mutableUiState.update {
-                    it.copy(reading = result.reading, tuningConfirmed = result.confirmed)
+                    it.copy(reading = result.reading, tuningConfirmed = result.confirmed).withChecks(result.checkedStrings)
                 }
+                saveTuningLocked()
                 if (pendingConfirmation && result.confirmed) {
                     pendingConfirmation = false
                     try {
@@ -622,6 +845,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             if (!applied) return@synchronized null
+            if (mutableUiState.value.resumesAuto) updateDetectionContextLocked { it.withMode(TunerMode.AUTO) }
             failure
         }
         if (playbackFailure != null) {
@@ -665,7 +889,8 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
         return !cleared && foreground &&
             tunerActive &&
             current.listening &&
-            !current.referenceTonePlaying
+            !current.referenceTonePlaying &&
+            referenceInputGate.accepts(SystemClock.elapsedRealtime())
     }
 
     private fun updateDetectionContext(transform: (TunerUiState) -> TunerUiState) = synchronized(pitchPipelineLock) {
@@ -703,9 +928,22 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun updateDetectionContextLocked(transform: (TunerUiState) -> TunerUiState) {
-        mutableUiState.update(transform)
+        // A mode change can overtake a confirmed sample still waiting for the UI.
+        mutableUiState.update { current ->
+            transform(current.withChecks(stringChecks).withUnresolvedPegs(engine.unresolvedPegs))
+        }
         detectionContextRevision++
         resetDetectionStateLocked()
+        saveTuningLocked()
+    }
+
+    /** Writes only when the tuning or a string changes, never for each pitch reading. */
+    private fun saveTuningLocked() {
+        val state = mutableUiState.value.withUnresolvedPegs(engine.unresolvedPegs)
+        val current = state.tuning.id to state.savedStrings
+        if (current == savedTuning) return
+        preferences.saveTuning(state.tuning.id, state.savedStrings)
+        savedTuning = current
     }
 
     private fun resetDetectionStateLocked() {
@@ -714,6 +952,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
         engine.reset()
         readingRetainer.reset()
         confirmationTracker.reset()
+        stringChecks = mutableUiState.value.checkedStrings
         pendingConfirmation = false
         // The speaker/room tail outlives a mode, tuning, or settings change.
     }
@@ -730,6 +969,7 @@ class TunerViewModel(application: Application) : AndroidViewModel(application) {
         const val DEFAULT_TUNING_ID = "guitar-6-standard"
         const val ANALYSIS_WINDOW_SIZE = 8_192
         const val REFERENCE_PREVIEW_MILLIS = 1_050L
+        const val REFERENCE_TONE_TAIL_MILLIS = 300L
         // ponytail: bounded to short output/room tails; measure longer routes before widening.
         const val CONFIRMATION_FEEDBACK_MILLIS = 400L
     }

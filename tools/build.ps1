@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-    [switch]$AllowUnsigned
+    [switch]$AllowUnsigned,
+    [switch]$SkipClean
 )
 
 $ErrorActionPreference = "Stop"
@@ -8,10 +9,21 @@ $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $isWindowsHost = [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT
 $gradleName = if ($isWindowsHost) { "gradlew.bat" } else { "gradlew" }
 $gradle = Join-Path $repoRoot $gradleName
+$tasks = @(
+    ":app:testDebugUnitTest"
+    ":app:lintDebug"
+    ":app:assembleDebug"
+    ":app:assembleQa"
+    ":app:assembleQaAndroidTest"
+    ":app:bundleRelease"
+)
+if (-not $SkipClean) {
+    $tasks = @("clean") + $tasks
+}
 
 Push-Location $repoRoot
 try {
-    & $gradle clean :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleQa :app:assembleQaAndroidTest :app:bundleRelease --no-daemon
+    & $gradle @tasks --no-daemon
     if ($LASTEXITCODE -ne 0) {
         throw "Gradle quality gate failed with exit code $LASTEXITCODE"
     }

@@ -1,0 +1,2 @@
+Automatické posouvání lze na podporovaných launcherech Androidu 17 otevřít v systémové bublině. Na starších verzích funguje plovoucí ovládání.
+Ladička lépe reaguje na nový tón, metronom spustí zadané tempo a analýza skladeb lépe sedí k přehrávání. Čtečka obrazovky popíše prstoklad a barré.

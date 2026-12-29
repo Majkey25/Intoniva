@@ -2,11 +2,14 @@ package com.tuneitall.tuner.audio
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.CancellationException
 import android.media.AudioFormat
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class SongAudioDecoderTest {
     @Test
@@ -73,6 +76,23 @@ class SongAudioDecoderTest {
     }
 
     @Test
+    fun `decoded timestamps preserve forward gaps without padding the original offset or small jitter`() {
+        val clock = DecodedAudioClock()
+        clock.accept(48_000, 0, 2)
+        assertEquals(0, clock.gapBefore(1_000_000L))
+        clock.accept(48_000, 24_000, 2)
+        assertEquals(0, clock.gapBefore(1_501_000L))
+        clock.accept(48_000, 24_000, 2)
+        val gap = clock.gapBefore(3_000_000L)
+        assertEquals(48_000, gap)
+        clock.accept(48_000, gap, 2)
+        clock.accept(48_000, 24_000, 2)
+        assertEquals(2_500L, clock.durationMillis)
+        assertEquals(0, clock.gapBefore(3_499_999L))
+        assertFailsWith<SongDecodeException> { clock.gapBefore(Long.MAX_VALUE) }
+    }
+
+    @Test
     fun `decode progress follows bounded frames and saturates without wrapping`() {
         val clock = DecodedAudioClock()
         assertEquals(0, clock.progress(1_000_000))
@@ -97,6 +117,35 @@ class SongAudioDecoderTest {
         assertContentEquals(source.map { it / 32_768f }.toFloatArray(),
             decodePcmSamples(buffer, 2, AudioFormat.ENCODING_PCM_16BIT))
         assertEquals(0, buffer.position())
+    }
+
+    @Test
+    fun `pcm reuses equal sized packets without leaking samples into the final short packet`() {
+        val first = decodePcmSamples(floats(1f, -1f, 0.5f, -0.5f), 2, AudioFormat.ENCODING_PCM_FLOAT)
+        val next = decodePcmSamples(floats(0.25f, 0f, 0f, 1f), 2, AudioFormat.ENCODING_PCM_FLOAT, first)
+        assertSame(first, next)
+        assertContentEquals(floatArrayOf(0.25f, 0f, 0f, 1f), next)
+
+        val last = decodePcmSamples(floats(-0.25f, 0.25f), 2, AudioFormat.ENCODING_PCM_FLOAT, next)
+        assertContentEquals(floatArrayOf(-0.25f, 0.25f), last)
+    }
+
+    @Test
+    fun `cancelled pcm stops before conversion or partway through a large packet`() {
+        val input = ByteBuffer.allocateDirect(SongImportBudget.MAX_PCM_BYTES)
+        val samples = FloatArray(input.remaining() / Short.SIZE_BYTES) { 1f }
+        assertFailsWith<CancellationException> {
+            decodePcmSamples(input, 2, AudioFormat.ENCODING_PCM_16BIT, samples) { throw CancellationException() }
+        }
+        assertTrue(samples.all { it == 1f })
+
+        assertFailsWith<CancellationException> {
+            decodePcmSamples(input, 2, AudioFormat.ENCODING_PCM_16BIT, samples) {
+                if (samples.first() == 0f) throw CancellationException()
+            }
+        }
+        assertTrue(samples.indexOfFirst { it == 1f } in 1..4_096)
+        assertEquals(0, input.position())
     }
 
     @Test

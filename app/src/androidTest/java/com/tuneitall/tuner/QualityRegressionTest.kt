@@ -15,9 +15,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -91,10 +96,11 @@ class QualityRegressionTest {
     fun temporaryMicrophoneDenialCanBeRetried() {
         var retried = false
         val viewModel = TunerViewModel(ApplicationProvider.getApplicationContext())
+        val state = viewModel.uiState.value
         composeRule.setContent {
             TuneItAllTheme {
                 TunerScreen(
-                    state = viewModel.uiState.value.copy(
+                    state = state.copy(
                         microphoneGranted = false,
                         microphonePermanentlyDenied = false,
                     ),
@@ -187,6 +193,28 @@ class QualityRegressionTest {
     }
 
     @Test
+    fun screenReadersGetTheExactValueAndDirectionOfTheLatestReading() {
+        var cents by mutableStateOf(-5.3)
+        composeRule.setContent {
+            TuneItAllTheme { CentsRail(cents, inTune = false, idleText = "Idle", modifier = Modifier.testTag("rail")) }
+        }
+        fun assertSpoken(value: Double, plural: Int, whole: Int) {
+            composeRule.onNodeWithTag("signed_cents").assertTextEquals(context.getString(R.string.cents_value, value))
+            composeRule.onNodeWithTag("rail").assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    context.resources.getQuantityString(plural, whole, whole),
+                ),
+            )
+        }
+        assertSpoken(-5.3, R.plurals.cents_flat, 5)
+        // A burst of readings must still end with the last one, and a slightly flat note must not become sharp.
+        listOf(12.0, 3.0, -0.3).forEach { reading -> composeRule.runOnIdle { cents = reading } }
+        composeRule.mainClock.advanceTimeBy(1_000L)
+        assertSpoken(-0.3, R.plurals.cents_flat, 0)
+    }
+
+    @Test
     fun rulerLabelsRemainReadableAtTwoHundredPercentFontScale() {
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(context.resources.displayMetrics.density, 2f)) {
@@ -213,12 +241,13 @@ class QualityRegressionTest {
     @Test
     fun tuningChooserHintMeetsTextContrastInLightTheme() {
         val viewModel = TunerViewModel(ApplicationProvider.getApplicationContext())
+        val state = viewModel.uiState.value
         var background = Color.Unspecified
         composeRule.setContent {
             TuneItAllTheme(darkTheme = false) {
                 background = MaterialTheme.colorScheme.background
                 TunerScreen(
-                    state = viewModel.uiState.value,
+                    state = state,
                     onModeSelected = {}, onStringSelected = {}, onToggleFavorite = {},
                     onOpenLibrary = {}, onOpenSettings = {}, onOpenApplicationSettings = {},
                 )

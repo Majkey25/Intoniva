@@ -110,10 +110,22 @@ fun ChordDiagram(
     val baseFret = voicing.baseFret
     val diagramScale = diagramHeight / CHORD_DIAGRAM_HEIGHT
     val diagramWidth = CHORD_DIAGRAM_WIDTH * diagramScale
-    val description = stringResource(
+    val fretsDescription = stringResource(
         R.string.chord_diagram_description,
         voicing.frets.joinToString { if (it < 0) "x" else it.toString() },
     )
+    val barres = remember(voicing) {
+        voicing.barres.flatMap { fret -> chordBarreSpans(voicing, fret).map { fret to it } }
+    }
+    val stringCount = voicing.frets.size
+    val fingering = voicing.fingers.mapIndexedNotNull { index, finger ->
+        if (finger > 0) stringResource(R.string.chord_string_finger, stringCount - index, finger) else null
+    }
+    val barreDescription = barres.map { (fret, strings) ->
+        stringResource(R.string.chord_barre_finger, voicing.fingers[strings.first],
+            stringCount - strings.first, stringCount - strings.last, fret)
+    }
+    val description = (listOf(fretsDescription) + fingering + barreDescription).joinToString(" ")
     val lineColor = LocalContentColor.current
     val accent = MaterialTheme.colorScheme.primary
     val fingerTextMeasurer = rememberTextMeasurer()
@@ -165,18 +177,16 @@ fun ChordDiagram(
                         StrokeCap.Round,
                     )
                 }
-                voicing.barres.forEach { barreFret ->
-                    chordBarreSpans(voicing, barreFret).forEach { strings ->
-                        val row = barreFret - baseFret
-                        val y = top + (row + 0.5f) * fretGap
-                        drawLine(
-                            accent,
-                            Offset(side + strings.first * stringGap, y),
-                            Offset(side + strings.last * stringGap, y),
-                            14.dp.toPx(),
-                            StrokeCap.Round,
-                        )
-                    }
+                barres.forEach { (barreFret, strings) ->
+                    val row = barreFret - baseFret
+                    val y = top + (row + 0.5f) * fretGap
+                    drawLine(
+                        accent,
+                        Offset(side + strings.first * stringGap, y),
+                        Offset(side + strings.last * stringGap, y),
+                        14.dp.toPx(),
+                        StrokeCap.Round,
+                    )
                 }
                 voicing.frets.forEachIndexed { string, fret ->
                     val x = side + string * stringGap

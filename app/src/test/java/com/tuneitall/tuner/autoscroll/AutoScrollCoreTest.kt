@@ -41,13 +41,27 @@ class AutoScrollCoreTest {
     }
 
     @Test
-    fun `slow gestures cross device touch slop without changing larger gestures`() {
+    fun `slow gestures cross device touch slop on short displays`() {
         val slow = AutoScrollGestureProfileFactory.create(AutoScrollSettings.defaults, 1)
         val fast = AutoScrollGestureProfileFactory.create(AutoScrollSettings.defaults, 30)
 
-        assertEquals(48f, 2232 * slow.startYFraction - slow.endYPixels(2232, 24))
-        assertEquals(2232 * fast.endYFraction, fast.endYPixels(2232, 24))
-        assertEquals(0f, slow.endYPixels(10, 24))
+        assertEquals(48f, 1080 * slow.startYFraction - slow.endYPixels(1080, 24, 2232))
+        assertEquals(0f, slow.endYPixels(10, 24, 2232))
+        assertEquals(2232 * fast.endYFraction, fast.endYPixels(2232, 24, 2232), absoluteTolerance = 0.001f)
+    }
+
+    @Test
+    fun `each speed step increases travel equally in portrait and landscape`() {
+        var previousTravel = 0f
+        for (level in AutoScrollSpeed.MIN_LEVEL..AutoScrollSpeed.MAX_LEVEL) {
+            val profile = AutoScrollGestureProfileFactory.create(AutoScrollSettings.defaults, level)
+            val portrait = 2232 * profile.startYFraction - profile.endYPixels(2232, 24, 2232)
+            val landscape = 1080 * profile.startYFraction - profile.endYPixels(1080, 24, 2232)
+
+            assertTrue(portrait - previousTravel >= 3f)
+            assertEquals(portrait, landscape, absoluteTolerance = 0.001f)
+            previousTravel = portrait
+        }
     }
 
     @Test

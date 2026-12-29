@@ -1,5 +1,92 @@
 # Changelog
 
+## Web studio, 2026-12-28
+
+* Reduce memory use when sending decoded audio to the analyzer. Skip spectral analysis when both channels are silent.
+
+## 0.8.0, 2026-12-27
+
+* When you change tuning, the tuner follows the starting note of each string. It can ask which string you played if two strings sound alike. Select the string manually whenever you are unsure.
+
+## 0.7.0, 2026-12-26
+
+* The Android tuner and song analyzer use Blood for pitch detection, FFTs and harmonic analysis on 64-bit ARM devices with Android 9 or later. Other devices keep the Kotlin algorithms.
+* The web tuner uses the same pitch analysis library through WebAssembly. It can still tune with JavaScript when the module is unavailable.
+* Select **Chords** on the web to estimate chords and bass notes in a local recording. Select a timestamp to hear the passage. Audio stays on the device.
+
+## 0.6.0, 2026-12-26
+
+* Search Android tunings with a mix of sharps and flats. Enter octaves only where they matter, as in E2-A-D3.
+* Skip pitch calculations for constant audio frames. Reuse FFT buffers and combine three harmonic projections in one pass.
+* Tune on the web with a microphone or play a reference note. Track strings, practise with an optional click and choose whether to save tuning settings.
+* Stop pending microphone requests from starting a session after a tool change. Show web privacy and storage controls on the site.
+
+## 0.5.0, 2026-12-26
+
+* See the measured frequency and which way to tune. The shaded band follows your selected tolerance. A check appears when the note stays in tune.
+* Track confirmed strings until you reset the count or change the tuning, reference pitch or audio settings. Select unison strings manually to check each one separately.
+* Find a tuning by name or by its notes, such as EADGBE or D A D G A D. Search accepts both sharps and flats and keeps favorites first.
+* Halve or double the metronome tempo. Adjustments now use the number you just typed, even before you close the keyboard.
+* Reduce repeated calculations in automatic tuning and avoid sorting the library on every search.
+
+## 0.4.0, 2026-12-23
+
+* Watch the tuner needle glide between readings instead of jumping. It moves at your screen's refresh rate and stops drawing when the pitch settles.
+* Find chords in songs sooner. After decoding, chord analysis takes about a quarter of the previous time for mono files and just over a third for stereo, with the same results. Melody notes gain less.
+* Open Chords and Trainer without waiting for the chord library to load.
+* Measure each guitar pitch in less than half the previous processor time. Results typically stay within 0.1 cent of version 0.3.2.
+* Tune with Auto-scroll enabled without a scan of the whole screen on every pitch reading. Screen readers still get the exact value, up to four times a second.
+* Built with Kotlin 2.5, Compose 1.13 and the Android 17.1 SDK.
+
+## 0.3.2, 2026-12-15
+
+* Choose a speed, then tap **Show floating icons** below the slider.
+* Drag the controls to the top for a horizontal row or back to either side for a vertical column.
+* The red × takes up less space while you drag. Its drop area stays the same size.
+
+## 0.3.1, 2026-12-14
+
+* Start and stop Auto-scroll or change speed directly from the floating icons.
+* Drag any icon to move the controls. Drop it on the × at the bottom to stop scrolling and close them.
+
+## 0.3.0, 2026-12-13
+
+* Download the first stable Intoniva APK from GitHub. It includes the Auto-scroll changes from 0.3.0-alpha.54.
+* Tap **Show bubble** to open the floating control directly from Intoniva. Tap the bubble and press **Start** to scroll, then tap it again to stop.
+
+## 0.3.0-alpha.54, 2026-12-13
+
+* Tap **Show bubble** in Auto-scroll to place a larger floating control halfway down the right edge. Opening the tab alone leaves the bubble closed.
+* Use the same control on all Android versions. The extra Android 17 launcher icon and Home screen instructions are gone.
+* If Android disconnects the gesture service, Auto-scroll offers a shortcut to Accessibility settings.
+
+## 0.3.0-alpha.53, 2026-12-12
+
+* Show the floating bubble when you open Auto-scroll or finish granting both permissions. Press Start to scroll and tap the bubble to stop.
+* Keep the chord diagram visible while you browse fingerings. Swipes over the diagram now scroll the chord list.
+* Shuffle playable chords without repeating a sound in the same round. Compare chords with the same root or quality, then check the fingering.
+* Use your selected app language for floating controls on older Android versions. The default follows your device and falls back to English.
+
+## 0.3.0-alpha.52, 2026-12-12
+
+* Fade out only clicks that have already started when you stop the metronome, even after a partial audio write.
+* Reuse click samples across metronome restarts and pause pendulum updates while the app is hidden.
+* Check for cancellation more often while copying and decoding songs. Reuse the sample buffer for audio packets of the same length.
+* Reuse the tuner's working arrays when fitting harmonics and avoid allocating an iterator for each pivot.
+
+## 0.3.0-alpha.51, 2026-12-10
+
+* Find the Android 17 Auto-scroll icon from setup, with a direct route to the Home screen and the floating-controls fallback alongside it.
+* Keep Auto-scroll speed steps distinct in portrait and landscape and reposition floating controls on rotation. Stop scrolling when the screen turns off or the controls open.
+* Ignore the reference tone's speaker tail, show calibration to two decimals, and identify the device microphone when Android falls back to it.
+
+## 0.3.0-alpha.50, 2026-12-10
+
+* Open Auto-scroll as a system bubble on supported Android 17 launchers. Floating controls follow the app theme and remain available on older Android versions.
+* Reset tuner smoothing between plucks and preserve the microphone source when switching tuner profiles.
+* Start the metronome at the tempo entered in the field. Read chord fingering and barres with a screen reader.
+* Keep song analysis aligned with playback through timestamp gaps and reuse the imported file when switching analysis modes.
+
 ## 0.3.0-alpha.47, 2026-11-01
 
 * Keep General, Tuner and Metronome settings tabs visible while scrolling, with a separate saved position and form state for each section.

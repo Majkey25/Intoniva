@@ -1,0 +1,2 @@
+V Posouvání klepněte na Zobrazit bublinu. Na pravém okraji se objeví plovoucí ikona. Klepněte na ni a zvolte Spustit. Dalším klepnutím na bublinu posouvání zastavíte.
+Po zavření se bublina sama neotevře. Na ploše už nemusíte hledat další ikonu.

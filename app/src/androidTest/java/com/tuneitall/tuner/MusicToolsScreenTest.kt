@@ -28,7 +28,6 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -95,12 +94,13 @@ class MusicToolsScreenTest {
         }
 
         compose.onNodeWithTag("chord_root_grid").assertIsDisplayed()
+        compose.onNodeWithTag("chord_diagram").assertIsDisplayed()
         compose.onNodeWithTag("chord_root_11").assertIsDisplayed()
         compose.onNodeWithTag("chord_root_9").performClick()
         compose.onNodeWithTag("chord_quality_minor").performScrollTo().performClick()
 
         compose.onNodeWithTag("selected_chord_label").assertTextEquals("Am")
-        compose.onNodeWithTag("chord_diagram").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("chord_diagram").assertIsDisplayed()
         compose.runOnIdle { assertEquals(Chord(9, ChordQuality.MINOR), state.selectedChord) }
         compose.onNodeWithTag("song_tuning").assertDoesNotExist()
         compose.onNodeWithTag("chord_tuning_selector").performScrollTo().performClick()
@@ -129,6 +129,42 @@ class MusicToolsScreenTest {
         compose.onNodeWithTag("auto_scroll_overlay_permission").assertIsDisplayed()
         compose.onNodeWithTag("auto_scroll_accessibility_permission").assertIsDisplayed()
         compose.onNodeWithTag("auto_scroll_show_controls").assertIsNotEnabled()
+    }
+
+    @Test
+    fun grantingLastPermissionReplacesSetupWithFloatingIconsAction() {
+        var overlayAllowed by mutableStateOf(false)
+        var connected by mutableStateOf(false)
+        var shows = 0
+        compose.setContent {
+            TuneItAllTheme {
+                AutoScrollScreen(
+                    overlayAllowed = overlayAllowed,
+                    accessibilityEnabled = true,
+                    accessibilityConnected = connected,
+                    disclosureAccepted = true,
+                    speed = 15,
+                    onSpeedChanged = {},
+                    onOpenOverlaySettings = { overlayAllowed = true },
+                    onOpenAccessibilitySettings = { connected = true },
+                    onShowControls = { shows++ },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("auto_scroll_overlay_permission").assertIsDisplayed()
+        compose.onNodeWithTag("auto_scroll_show_controls").assertIsNotEnabled()
+        compose.onNodeWithTag("auto_scroll_overlay_action").performClick()
+        compose.onNodeWithTag("auto_scroll_show_controls").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(1, shows) }
+        compose.onNodeWithTag("auto_scroll_accessibility_action").performClick()
+        compose.onNodeWithTag("auto_scroll_accessibility_permission").assertDoesNotExist()
+        compose.onNodeWithTag("auto_scroll_overlay_permission").assertDoesNotExist()
+        val slider = compose.onNodeWithTag("auto_scroll_speed_slider").fetchSemanticsNode().boundsInRoot
+        val show = compose.onNodeWithTag("auto_scroll_show_controls").fetchSemanticsNode().boundsInRoot
+        assertTrue("The floating icons action should follow the speed slider", show.top >= slider.bottom)
+        compose.onNodeWithTag("auto_scroll_show_controls").assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(2, shows) }
     }
 
     @Test
@@ -226,7 +262,7 @@ class MusicToolsScreenTest {
     fun songChordDiagramIsOptionalAndOffByDefault() {
         val ukulele = requireNotNull(TuningCatalog.byId("ukulele-standard"))
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val event = ChordEvent(0L, 4_000L, Chord(0, ChordQuality.MAJOR), 0.9)
+        val event = ChordEvent(0L, 4_000L, Chord(5, ChordQuality.MAJOR), 0.9)
         val state = ChordUiState(
             tab = ChordTab.SONG,
             selectedTuningId = ukulele.id,
@@ -266,7 +302,16 @@ class MusicToolsScreenTest {
         ).assertIsDisplayed().assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.ContentDescription,
-                listOf(context.getString(R.string.chord_diagram_description, "x, 3, 2, 0, 1, 0")),
+                listOf(listOf(
+                    context.getString(R.string.chord_diagram_description, "1, 3, 3, 2, 1, 1"),
+                    context.getString(R.string.chord_string_finger, 6, 1),
+                    context.getString(R.string.chord_string_finger, 5, 3),
+                    context.getString(R.string.chord_string_finger, 4, 4),
+                    context.getString(R.string.chord_string_finger, 3, 2),
+                    context.getString(R.string.chord_string_finger, 2, 1),
+                    context.getString(R.string.chord_string_finger, 1, 1),
+                    context.getString(R.string.chord_barre_finger, 1, 6, 1, 1),
+                ).joinToString(" ")),
             ),
         )
     }
@@ -463,14 +508,14 @@ class MusicToolsScreenTest {
                 confidence = 0.9,
             )
         }
-        val state = ChordUiState(
+        var state by mutableStateOf(ChordUiState(
             tab = ChordTab.SONG,
             fileName = "test.wav",
             events = events,
             prepared = true,
             durationMillis = 20_000L,
             positionMillis = 18_500L,
-        )
+        ))
         compose.setContent {
             TuneItAllTheme {
                 ChordsScreen(
@@ -493,6 +538,9 @@ class MusicToolsScreenTest {
         // Reveal the timeline vertically without moving its horizontal position.
         compose.onNodeWithTag("chord_timeline").performScrollTo()
         compose.onNodeWithTag("song_chord_18").assertIsDisplayed()
+        compose.runOnIdle { state = state.copy(prepared = false) }
+        compose.onNodeWithTag("song_chord_18").assertIsNotEnabled()
+        compose.onNodeWithTag("song_seek").assertIsNotEnabled()
     }
 
     @Test

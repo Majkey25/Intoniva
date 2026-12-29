@@ -24,8 +24,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -46,16 +48,14 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
-        val context = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            newBase
-        } else {
-            localizedContext(newBase, UserPreferences(newBase).appLanguage)
-        }
-        super.attachBaseContext(context)
+        super.attachBaseContext(localizedContext(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && BuildConfig.DISTRIBUTION_CHANNEL == "play") {
+            checkPlayAgeSignalsOnLaunch()
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         setContent {
             TuneItAllRoot(
@@ -102,7 +102,9 @@ private fun TuneItAllRoot(
 ) {
     val context = LocalContext.current
     val activity = requireNotNull(LocalActivity.current)
-    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val liveState = viewModel.uiState.collectAsStateWithLifecycle()
+    // Pitch readings arrive about 23 times a second. Only the tuner screen reads them.
+    val state by remember(liveState) { derivedStateOf { liveState.value.withoutReading() } }
     var permissionRequested by rememberSaveable { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.onPermissionResult(
@@ -131,6 +133,7 @@ private fun TuneItAllRoot(
 
             TuneItAllApp(
                 state = state,
+                tunerState = { liveState.value },
                 viewModel = viewModel,
                 appLanguage = appLanguage,
                 onAppLanguageChanged = onAppLanguageChanged,
@@ -152,8 +155,9 @@ private fun TuneItAllRoot(
     }
 }
 
-private fun localizedContext(context: Context, language: AppLanguage): Context {
-    val languageTag = language.languageTag ?: return context
+internal fun localizedContext(context: Context): Context {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return context
+    val languageTag = UserPreferences(context).appLanguage.languageTag ?: return context
     val locale = Locale.forLanguageTag(languageTag)
     val configuration = Configuration(context.resources.configuration).apply {
         setLocale(locale)

@@ -3,6 +3,7 @@ package com.tuneitall.tuner.audio
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.Build
 import android.os.Process
 import com.tuneitall.tuner.metronome.MetronomeSchedule
 import com.tuneitall.tuner.metronome.MetronomeSettings
@@ -30,10 +31,13 @@ internal data class MetronomePlayerStatus(
 
 internal interface MetronomeOutput {
     val playbackHeadPosition: Int
+    val startThresholdFrames: Int
 
     fun write(buffer: ShortArray, offset: Int, size: Int): Int
 
     fun play()
+
+    fun discardPending()
 
     fun stop()
 
@@ -214,11 +218,6 @@ internal class PlaybackFrameCounter {
 
 internal class MetronomeStream(initialSettings: MetronomeSettings) {
     private val schedule = MetronomeSchedule(initialSettings, SAMPLE_RATE)
-    private val clickBuffers = Array(MetronomeSound.entries.size) { sound ->
-        Array(PulseKind.entries.size) { kind ->
-            createClickBuffer(MetronomeSound.entries[sound], PulseKind.entries[kind], SAMPLE_RATE)
-        }
-    }
     private val activeClicks = ArrayList<ActiveClick>(4)
     private var settings = initialSettings
     private var scheduledSettings: MetronomeSettings? = null
@@ -232,11 +231,8 @@ internal class MetronomeStream(initialSettings: MetronomeSettings) {
     fun render(buffer: ShortArray): Long {
         require(buffer.size == BUFFER_FRAMES)
         val startFrame = nextBufferFrame
-        buffer.fill(0)
         activeClicks.removeAll { it.frame + it.samples.size <= startFrame }
-        activeClicks.forEach { click ->
-            mixClick(buffer, click.samples, (click.frame - startFrame).toInt(), click.volume)
-        }
+        mixTails(buffer, startFrame)
         schedule.pulsesForBuffer(startFrame, buffer.size).forEach { pulse ->
             if (pulse.kind != PulseKind.SUBDIVISION) {
                 scheduledSettings?.let {
@@ -256,6 +252,21 @@ internal class MetronomeStream(initialSettings: MetronomeSettings) {
         return startFrame
     }
 
+    fun renderStopFade(buffer: ShortArray, startFrame: Long) {
+        mixTails(buffer, startFrame)
+        applyStreamStopFade(buffer, STOP_FADE_FRAMES)
+    }
+
+    private fun mixTails(buffer: ShortArray, startFrame: Long) {
+        buffer.fill(0)
+        // Stop can arrive after rendering a buffer but before handing it to the output.
+        for (click in activeClicks) {
+            if (click.frame < startFrame) {
+                mixClick(buffer, click.samples, (click.frame - startFrame).toInt(), click.volume)
+            }
+        }
+    }
+
     fun phaseAt(frame: Long): Double = schedule.phaseAt(frame)
 
     private data class ActiveClick(
@@ -263,6 +274,15 @@ internal class MetronomeStream(initialSettings: MetronomeSettings) {
         val samples: ShortArray,
         val volume: Int,
     )
+
+    private companion object {
+        // Only the destination buffer is mixed or faded. The source samples never change.
+        val clickBuffers = Array(MetronomeSound.entries.size) { sound ->
+            Array(PulseKind.entries.size) { kind ->
+                createClickBuffer(MetronomeSound.entries[sound], PulseKind.entries[kind], SAMPLE_RATE)
+            }
+        }
+    }
 }
 
 private class PlaybackSession(
@@ -374,27 +394,24 @@ private class PlaybackSession(
 
             val buffer = ShortArray(BUFFER_FRAMES)
             fillBuffer(buffer)
-            writeFully(activeOutput, buffer)
+            var writtenFrames = writeBuffer(activeOutput, buffer).toLong()
             beforePlay()
             if (!lifecycle.play(activeOutput)) return
             playStarted = true
             started.countDown()
 
-            var fadeStartFrame: Long? = null
             while (!stopping) {
-                val startFrame = fillBuffer(buffer)
-                if (stopping) {
-                    applyStreamStopFade(buffer, STOP_FADE_FRAMES)
-                    fadeStartFrame = startFrame
-                }
-                writeFully(activeOutput, buffer)
+                fillBuffer(buffer)
+                writtenFrames += writeBuffer(activeOutput, buffer)
             }
-            if (fadeStartFrame == null) {
-                fadeStartFrame = fillBuffer(buffer)
-                applyStreamStopFade(buffer, STOP_FADE_FRAMES)
-                writeFully(activeOutput, buffer)
+            // An unprimed streaming track cannot advance to the end of a fade.
+            if (writtenFrames < activeOutput.startThresholdFrames && playbackFrame(activeOutput) == 0L) {
+                activeOutput.discardPending()
+                return
             }
-            awaitPlaybackFrame(activeOutput, fadeStartFrame + STOP_FADE_FRAMES)
+            stream.renderStopFade(buffer, writtenFrames)
+            writeBuffer(activeOutput, buffer, isFade = true)
+            awaitPlaybackFrame(activeOutput, writtenFrames + STOP_FADE_FRAMES)
         } catch (error: RuntimeException) {
             failure = error
             started.countDown()
@@ -415,6 +432,17 @@ private class PlaybackSession(
             }
             started.countDown()
         }
+    }
+
+    private fun writeBuffer(output: MetronomeOutput, buffer: ShortArray, isFade: Boolean = false): Int {
+        var offset = 0
+        // A short write may return after Stop. Only the fade may queue more audio then.
+        while (offset < buffer.size && (isFade || !stopping)) {
+            val written = output.write(buffer, offset, buffer.size - offset)
+            check(written > 0) { "Metronome write failed: $written" }
+            offset += written
+        }
+        return offset
     }
 
     private fun fillBuffer(buffer: ShortArray): Long = synchronized(streamLock) {
@@ -523,23 +551,26 @@ private class AudioTrackOutput(private val track: AudioTrack) : MetronomeOutput 
     override val playbackHeadPosition: Int
         get() = track.playbackHeadPosition
 
+    override val startThresholdFrames: Int
+        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            track.startThresholdInFrames
+        } else {
+            track.bufferSizeInFrames
+        }
+
     override fun write(buffer: ShortArray, offset: Int, size: Int): Int =
         track.write(buffer, offset, size, AudioTrack.WRITE_BLOCKING)
 
     override fun play() = track.play()
 
+    override fun discardPending() {
+        track.pause()
+        track.flush()
+    }
+
     override fun stop() = track.stop()
 
     override fun release() = track.release()
-}
-
-private fun writeFully(output: MetronomeOutput, buffer: ShortArray) {
-    var offset = 0
-    while (offset < buffer.size) {
-        val written = output.write(buffer, offset, buffer.size - offset)
-        check(written > 0) { "Metronome write failed: $written" }
-        offset += written
-    }
 }
 
 private const val SAMPLE_RATE = 48_000

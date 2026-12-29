@@ -29,6 +29,9 @@ class UserPreferencesCorruptionTest {
     fun wrongTypedCustomTuningsDoNotPreventStartup() = assertSafeStartup("custom_tunings")
 
     @Test
+    fun wrongTypedRetuneDoesNotPreventStartup() = assertSafeStartup("retune_start_notes")
+
+    @Test
     fun staleFavoritesDoNotPreventAddingAValidFavorite() = withSavedPreferences { application, raw, store ->
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val standard = requireNotNull(TuningCatalog.byId("guitar-6-standard"))
@@ -68,6 +71,7 @@ class UserPreferencesCorruptionTest {
             .putLong("a4_hertz", 444.0.toBits())
             .putStringSet("favorite_ids", favorites)
             .putString("custom_tunings", CustomTuningCodec.encode(listOf(custom)))
+            .remove("retune_start_notes")
             .putBoolean(corruptedKey, true)
             .commit())
 
@@ -90,6 +94,10 @@ class UserPreferencesCorruptionTest {
         }
         assertEquals(restoredFavorites, state.favoriteIds)
         assertEquals(if (customMissing) emptyList() else listOf(custom), state.customTunings)
+        assertEquals(null, state.startNotes)
+        // An unreadable record proves nothing about the strings. A missing one is normal for the usual tuning.
+        val unsure = if (corruptedKey == "retune_start_notes") standard.notesLowToHigh.indices.toSet() else emptySet()
+        assertEquals(unsure, state.unsureStrings)
         assertFalse(state.listening)
         assertFalse(state.referenceTonePlaying)
         assertTrue(raw.getBoolean(corruptedKey, false))
@@ -102,7 +110,7 @@ class UserPreferencesCorruptionTest {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val application = instrumentation.targetContext.applicationContext as Application
         val raw = application.getSharedPreferences("tuneitall_preferences", Context.MODE_PRIVATE)
-        val keys = setOf("last_tuning_id", "a4_hertz", "favorite_ids", "custom_tunings", "tuner_defaults_version")
+        val keys = setOf("last_tuning_id", "retune_start_notes", "a4_hertz", "favorite_ids", "custom_tunings", "tuner_defaults_version")
         val original = raw.all.filterKeys { it in keys }
         val store = ViewModelStore()
         try {

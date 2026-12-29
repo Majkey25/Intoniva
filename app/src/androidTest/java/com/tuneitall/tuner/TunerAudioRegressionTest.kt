@@ -95,7 +95,13 @@ class TunerAudioRegressionTest {
     fun conflatedDisplayUpdatesCannotHideAnOutOfTuneFrameFromConfirmation() {
         val viewModel = TunerViewModel(ApplicationProvider.getApplicationContext<Application>())
         val store = ViewModelStore().apply { put("tuner-delivery", viewModel) }
-        val state = viewModel.uiState.value.copy(listening = true, audioSettings = TunerAudioSettings(confirmationMillis = 600L))
+        val originalMode = viewModel.uiState.value.mode
+        val state = viewModel.uiState.value.copy(
+            mode = TunerMode.AUTO,
+            tuning = requireNotNull(TuningCatalog.byId("guitar-6-standard")),
+            listening = true,
+            audioSettings = TunerAudioSettings(confirmationMillis = 600L),
+        )
         val captured = DetectionCallbackToken(state, 0L, 0L)
         val note = MidiNote(45)
         val tuned = TunerReading(note, note, 110.0, 0.0, true)
@@ -135,14 +141,41 @@ class TunerAudioRegressionTest {
             composeRule.runOnIdle {
                 assertEquals(null, failure.get())
                 assertFalse("Dropped display frame renewed confirmation", viewModel.uiState.value.tuningConfirmed)
+                // Hold Main until the entire confirmation and following silence are queued.
+                val worker = Thread {
+                    try {
+                        synchronized(lock) {
+                            for (time in 1_250L..1_750L step 100L) publish.invoke(viewModel, captured, tuned, time)
+                            publish.invoke(viewModel, captured, null, 1_800L)
+                        }
+                    } catch (error: Throwable) {
+                        failure.set(error)
+                    }
+                }
+                worker.start()
+                worker.join(2_000)
+                assertFalse(worker.isAlive)
+                assertEquals(null, failure.get())
+                assertTrue(viewModel.uiState.value.checkedStrings.isEmpty())
+                viewModel.selectMode(TunerMode.MANUAL)
+                assertEquals(setOf(1), viewModel.uiState.value.checkedStrings)
+            }
+            composeRule.runOnIdle {
+                assertEquals(setOf(1), viewModel.uiState.value.checkedStrings)
+                viewModel.resetStringChecks()
+                assertTrue(viewModel.uiState.value.checkedStrings.isEmpty())
             }
         } finally {
-            composeRule.runOnIdle { store.clear() }
+            composeRule.runOnIdle {
+                viewModel.selectMode(originalMode)
+                store.clear()
+            }
         }
     }
 
     @Test
     fun rapidTunerStopRestartRetryAndSourceChangesRemainCurrentWithoutBlockingMain() {
+        grantQaMicrophonePermission()
         val viewModel = TunerViewModel(ApplicationProvider.getApplicationContext<Application>())
         val store = ViewModelStore().apply { put("tuner-lifecycle", viewModel) }
         val original = viewModel.uiState.value.audioSettings
@@ -202,6 +235,7 @@ class TunerAudioRegressionTest {
 
     @Test
     fun reportFloatMicrophonePrecisionWithoutSavingAudio() {
+        grantQaMicrophonePermission()
         composeRule.setContent { }
         val minimum = AudioRecord.getMinBufferSize(48_000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT)
         assumeTrue("Device does not support float microphone capture", minimum > 0)
@@ -239,6 +273,7 @@ class TunerAudioRegressionTest {
 
     @Test
     fun microphoneDeliversRegularOverlappingWindowsAndCanRestart() {
+        grantQaMicrophonePermission()
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals(PackageManager.PERMISSION_GRANTED, context.checkSelfPermission(Manifest.permission.RECORD_AUDIO))
         composeRule.setContent { }

@@ -37,6 +37,25 @@ class TunerEngineTest {
     }
 
     @Test
+    fun `automatic selection agrees with cents distance across tunings and references`() {
+        for (calibration in listOf(410.0, 440.0, 480.0)) {
+            val pitch = ReferencePitch(calibration)
+            for (preset in TuningCatalog.presets) {
+                for (note in preset.notesLowToHigh) {
+                    for (offset in listOf(-137.0, -23.0, 0.0, 17.0, 181.0)) {
+                        val hz = MusicMath.frequency(note, pitch) * 2.0.pow(offset / 1200.0)
+                        val expected = preset.notesLowToHigh.minBy {
+                            abs(MusicMath.cents(hz, MusicMath.frequency(it, pitch)))
+                        }
+                        val reading = TunerEngine().update(estimate(hz), TunerMode.AUTO, preset, 0, pitch, settings)
+                        assertEquals(expected, reading.target, "${preset.id} at $hz Hz")
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun `manual mode keeps the selected target`() {
         val reading = requireNotNull(
             TunerEngine().update(estimate(110.0), TunerMode.MANUAL, standard, 0, reference, settings),
@@ -92,6 +111,23 @@ class TunerEngineTest {
         }
 
         assertTrue(outputs.drop(2).all { abs(it) <= 3.0 }, "Unstable cents: $outputs")
+    }
+
+    @Test
+    fun `a new pluck after silence does not inherit cents from the old pitch`() {
+        var now = 0L
+        val engine = TunerEngine { now }
+        fun read(cents: Double): TunerReading = engine.update(
+            estimate(82.406889 * 2.0.pow(cents / 1200.0)),
+            TunerMode.MANUAL, standard, 0, reference, settings,
+        )
+        read(-20.0)
+        now = 42L
+        assertTrue(read(1.0).cents < 0.0)
+        now = 1_542L
+        val retuned = read(1.0)
+        assertEquals(1.0, retuned.cents, 0.01)
+        assertTrue(retuned.inTune)
     }
 
     @Test

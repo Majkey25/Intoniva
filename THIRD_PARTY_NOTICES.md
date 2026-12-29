@@ -1,9 +1,11 @@
 # Third-party notices
 
-TuneItAll is proprietary software. The components and assets below retain their
-own licenses.
+The components and assets below retain their own licenses.
 
 ## Runtime components
+
+- [Blood 0.0.23](https://github.com/anomalyco/blood/releases/tag/v0.0.23) runtime, MIT.
+  The [license](app/src/main/assets/third_party/blood-LICENSE.txt) ships in both the Android and web apps.
 
 - AndroidX Core, Activity, Lifecycle, Compose, and Material 3: Apache License 2.0
 - Material Design settings, back and outlined setting icons by Google: Apache License 2.0.
@@ -17,16 +19,17 @@ own licenses.
 
 ## Chord data
 
-TuneItAll bundles `guitar.json` and `ukulele.json` from
-`tombatossals/chords-db` at commit
-`df06fa7b425cf5fd29485ff6591236b3557e3fac`.
+Intoniva bundles one selected voicing per chord, derived from `guitar.json` and
+`ukulele.json` in `tombatossals/chords-db` at commit
+`df06fa7b425cf5fd29485ff6591236b3557e3fac`. The complete source files are kept in
+`app/src/test/resources/chords-db`, where a test regenerates the bundled table.
 
 - Upstream project: <https://github.com/tombatossals/chords-db>
 - License: MIT
 - Copyright: 2016 David Rubert
-- Bundled `guitar.json` SHA-256:
+- Source `guitar.json` SHA-256:
   `cfe439962b2f444d2c341b1f0261403b4c3a3416e321147286fc608922699974`
-- Bundled `ukulele.json` SHA-256:
+- Source `ukulele.json` SHA-256:
   `233b7018ec35785a8bfa985bad90f4745cee04614c0fd1d5b819cff7406ec601`
 
 MIT License

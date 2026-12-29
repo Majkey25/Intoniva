@@ -25,24 +25,24 @@ public final class RenderStoreScreenshots {
     private static final Color BACKGROUND = new Color(0xF7, 0xF5, 0xF1);
     private static final Color TEXT = new Color(0x11, 0x13, 0x10);
     private static final Color SECONDARY = new Color(0x5F, 0x65, 0x60);
-    private static final Path CAPTURE_DIR = Path.of("docs", "store", "source-captures", "2026-10-03");
+    private static final Path CAPTURE_DIR = Path.of("docs", "store", "source-captures");
     private static final Path OUTPUT_DIR = Path.of("fastlane", "metadata", "android");
-    private static final Path REVIEW_DIR = Path.of(".reference", "tmp", "store-review-2026-10-03");
+    private static final Path REVIEW_DIR = Path.of(".reference", "tmp", "store-review-2026-12-26");
     private static final Path ICON_PATH = Path.of("docs", "assets", "icon.png");
 
     private static final Slide[] SLIDES = {
-        new Slide("1_tuner.png", "Find your note",
-            "Guitar, bass and ukulele. See when you are in tune.",
-            "Nalaďte svůj nástroj", "Kytara, baskytara i ukulele. Hned vidíte, jak ladíte."),
+        new Slide("1_tuner.png", "Tune string by string",
+            "See which way to tune and track each string.",
+            "Strunu po struně", "Vidíte, kam ladit i které struny už jsou v pořádku."),
         new Slide("2_chromatic.png", "Tune any note",
             "Chromatic mode. Adjustable A4. Light or dark.",
             "Nalaďte každý tón", "Chromatická ladička. Vlastní A4. Světlý i tmavý režim."),
         new Slide("3_tunings.png", "Make it your tuning",
-            "Built-in presets, favorites and your own tunings.",
-            "Ladění podle vás", "Hotové předvolby, oblíbená i vlastní ladění."),
+            "Search by name or notes. Save your favorites.",
+            "Ladění podle vás", "Hledejte podle názvu či tónů. Uložte si oblíbená ladění."),
         new Slide("4_metronome.png", "Keep your rhythm",
-            "Set the tempo. Choose your meter. Start playing.",
-            "Držte svůj rytmus", "Nastavte tempo a takt. Pak už jen hrajte."),
+            "Halve or double the tempo with one tap.",
+            "Držte svůj rytmus", "Zpomalte na polovinu nebo zrychlete na dvojnásobek."),
         new Slide("5_chords.png", "Find your next chord",
             "Guitar and ukulele diagrams, always offline.",
             "Najděte další akord", "Hmaty pro kytaru a ukulele. Vždy offline."),
@@ -72,7 +72,7 @@ public final class RenderStoreScreenshots {
             Files.createDirectories(localeDir);
             List<BufferedImage> rendered = new ArrayList<>();
             for (Slide slide : SLIDES) {
-                BufferedImage capture = ImageIO.read(CAPTURE_DIR.resolve(locale.id).resolve(slide.output()).toFile());
+                BufferedImage capture = readCapture(locale, slide.output());
                 if (capture == null || capture.getWidth() != 1080 || capture.getHeight() < 1900) {
                     throw new IOException("Invalid device capture: " + slide.output());
                 }
@@ -93,6 +93,15 @@ public final class RenderStoreScreenshots {
             writeContactSheet(rendered, reviewDir);
             writeFeatureGraphic(locale, icon);
         }
+    }
+
+    private static BufferedImage readCapture(StoreLocale locale, String name) throws IOException {
+        String date = switch (name) {
+            case "8_auto_scroll.png" -> "2026-12-15";
+            case "5_chords.png", "6_song_chords.png", "7_trainer.png" -> "2026-12-12";
+            default -> "2026-12-26";
+        };
+        return ImageIO.read(CAPTURE_DIR.resolve(date).resolve(locale.id).resolve(name).toFile());
     }
 
     private static BufferedImage render(Slide slide, BufferedImage capture, BufferedImage icon, StoreLocale locale) {
@@ -174,7 +183,7 @@ public final class RenderStoreScreenshots {
 
     private static void writeFeatureGraphic(StoreLocale locale, BufferedImage icon) throws IOException {
         BufferedImage feature = new BufferedImage(1024, 500, BufferedImage.TYPE_INT_RGB);
-        BufferedImage capture = ImageIO.read(CAPTURE_DIR.resolve(locale.id).resolve("1_tuner.png").toFile());
+        BufferedImage capture = readCapture(locale, "1_tuner.png");
         Graphics2D graphics = feature.createGraphics();
         try {
             configure(graphics);

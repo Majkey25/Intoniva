@@ -2,6 +2,7 @@ package com.tuneitall.tuner
 
 import android.app.Application
 import android.os.SystemClock
+import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.tuneitall.tuner.audio.MetronomePlayer
@@ -402,17 +403,19 @@ class MetronomePlaybackTest {
 
     @Test
     fun leavingTunerClosesMicrophoneOwnership() {
+        grantQaMicrophonePermission()
         val application = ApplicationProvider.getApplicationContext<Application>()
         val viewModel = TunerViewModel(application)
-
-        viewModel.onPermissionResult(granted = true, permanentlyDenied = false)
-        viewModel.onStart()
-        assertTrue(viewModel.uiState.value.listening)
-
-        viewModel.setTunerActive(false)
-
-        assertFalse(viewModel.uiState.value.listening)
-        viewModel.onStop()
+        val store = ViewModelStore().apply { put("tuner-microphone", viewModel) }
+        try {
+            viewModel.onStart()
+            assertTrue(viewModel.uiState.value.listening)
+            viewModel.setTunerActive(false)
+            assertFalse(viewModel.uiState.value.listening)
+        } finally {
+            viewModel.onStop()
+            store.clear()
+        }
     }
 
     private class ControlledDispatcher : CoroutineDispatcher() {
@@ -436,6 +439,7 @@ class MetronomePlaybackTest {
 
     private class ImmediateOutput : MetronomeOutput {
         private val frame = AtomicLong()
+        override val startThresholdFrames = 1
         val playCount = AtomicInteger()
         val releaseCount = AtomicInteger()
 
@@ -451,6 +455,8 @@ class MetronomePlaybackTest {
         override fun play() {
             playCount.incrementAndGet()
         }
+
+        override fun discardPending() = Unit
 
         override fun stop() = Unit
 

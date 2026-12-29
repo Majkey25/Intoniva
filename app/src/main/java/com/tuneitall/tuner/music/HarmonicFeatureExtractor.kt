@@ -1,9 +1,9 @@
 package com.tuneitall.tuner.music
 
+import com.tuneitall.tuner.audio.BloodDsp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.ln1p
 import kotlin.math.log2
@@ -64,8 +64,10 @@ internal class StreamingHarmonicFeatureExtractor(
     private val minFrequencyHertz = midiToHertz(MIN_MIDI) *
         if (includeLowestNoteMargin) 2.0.pow(-0.5 / SEMITONES_PER_OCTAVE) else 1.0
     private val windows = Array(channelCount) { FloatArray(windowSize) }
-    private val real = DoubleArray(fftSize)
-    private val imaginary = DoubleArray(fftSize)
+    private val real = DoubleArray(if (channelCount == 1) fftSize / 2 else fftSize)
+    private val imaginary = DoubleArray(real.size)
+    private val unpackCosine = DoubleArray(if (channelCount == 1) fftSize / 2 else 0) { cos(-2.0 * PI * it / fftSize) }
+    private val unpackSine = DoubleArray(unpackCosine.size) { sin(-2.0 * PI * it / fftSize) }
     private val magnitudes = DoubleArray(fftSize / 2 + 1)
     private val rawFrames = mutableListOf<RawFrame>()
     private val maxFrames: Long
@@ -147,10 +149,7 @@ internal class StreamingHarmonicFeatureExtractor(
             checkAnalysisCancellation(isCancelled)
             onsetStrength(standardized, it)
         }
-        val harmonicFrames = standardized.mapTo(ArrayList(standardized.size)) {
-            checkAnalysisCancellation(isCancelled)
-            harmonicSalience(it)
-        }
+        val harmonicFrames = ArrayList<FloatArray>(standardized.size)
         val chordChromas = ArrayList<FloatArray>(standardized.size)
         val observedChromas = ArrayList<FloatArray>(standardized.size)
         val bassChromas = ArrayList<FloatArray>(standardized.size)
@@ -161,6 +160,18 @@ internal class StreamingHarmonicFeatureExtractor(
                 (HARMONIC_BLEND_MAX_FLATNESS - rawFrames[index].spectralFlatness) /
                     (HARMONIC_BLEND_MAX_FLATNESS - HARMONIC_BLEND_MIN_FLATNESS)
                 ).coerceIn(0f, 1f)
+            if (BloodDsp.available) {
+                val harmonics = FloatArray(NOTE_COUNT)
+                val chord = FloatArray(PITCH_CLASS_COUNT)
+                val bass = FloatArray(PITCH_CLASS_COUNT)
+                if (BloodDsp.harmony(standardized[index], harmonicWeight, harmonics, chord, bass)) {
+                    harmonicFrames += harmonics
+                    chordChromas += chord
+                    bassChromas += bass
+                    return@forEach
+                }
+            }
+            harmonicFrames += harmonicSalience(standardized[index])
             val features = FloatArray(NOTE_COUNT) { note ->
                 (1f - harmonicWeight) * standardized[index][note] + harmonicWeight * harmonicFrames[index][note]
             }.also(::normalize)
@@ -238,21 +249,33 @@ internal class StreamingHarmonicFeatureExtractor(
     private fun extractMonoFrame(startMillis: Long): RawFrame {
         val window = windows[0]
         var squareTotal = 0.0
+        // Adjacent real samples fill one complex slot, so a half-size transform covers the whole window.
+        val half = fftSize / 2
+        real.fill(0.0)
+        imaginary.fill(0.0)
         for (index in window.indices) {
             val sample = window[index].toDouble()
             squareTotal += sample * sample
-            real[index] = sample * hannWindow[index]
-            imaginary[index] = 0.0
+            val slot = index shr 1
+            if (index and 1 == 0) real[slot] = sample * hannWindow[index] else imaginary[slot] = sample * hannWindow[index]
         }
         val rms = sqrt(squareTotal / window.size)
         if (rms < SILENCE_RMS) return RawFrame(startMillis, FloatArray(HIGH_RESOLUTION_BIN_COUNT), 1f)
 
-        real.fill(0.0, windowSize)
-        imaginary.fill(0.0, windowSize)
         fft(real, imaginary, isCancelled)
         val firstBin = (minFrequencyHertz * fftSize / sampleRate).toInt().coerceAtLeast(1)
-        val lastBin = (MAX_FREQUENCY_HERTZ * fftSize / sampleRate).toInt().coerceAtMost(fftSize / 2 - 2)
-        for (bin in firstBin - 1..lastBin + 1) magnitudes[bin] = hypot(real[bin], imaginary[bin])
+        val lastBin = (MAX_FREQUENCY_HERTZ * fftSize / sampleRate).toInt().coerceAtMost(half - 2)
+        for (bin in firstBin - 1..lastBin + 1) {
+            // Separate the spectra of the even and odd samples, then join them at the full resolution.
+            val mirror = (half - bin) and (half - 1)
+            val evenReal = (real[bin] + real[mirror]) / 2.0
+            val evenImaginary = (imaginary[bin] - imaginary[mirror]) / 2.0
+            val oddReal = (imaginary[bin] + imaginary[mirror]) / 2.0
+            val oddImaginary = (real[mirror] - real[bin]) / 2.0
+            val binReal = evenReal + oddReal * unpackCosine[bin] - oddImaginary * unpackSine[bin]
+            val binImaginary = evenImaginary + oddReal * unpackSine[bin] + oddImaginary * unpackCosine[bin]
+            magnitudes[bin] = sqrt(binReal * binReal + binImaginary * binImaginary)
+        }
         return extractFeatures(startMillis, firstBin, lastBin, rms)
     }
 
@@ -454,55 +477,6 @@ private fun onsetStrength(frames: List<FloatArray>, index: Int): Float {
         total += current
     }
     return if (total > 0f) (positiveFlux / total).coerceIn(0f, 1f) else 0f
-}
-
-internal fun fft(real: DoubleArray, imaginary: DoubleArray, isCancelled: () -> Boolean = { false }) {
-    require(real.size == imaginary.size && real.size.countOneBits() == 1)
-    checkAnalysisCancellation(isCancelled)
-    var reversed = 0
-    for (index in 1 until real.size) {
-        if (index % 1024 == 0) checkAnalysisCancellation(isCancelled)
-        var bit = real.size shr 1
-        while (reversed and bit != 0) {
-            reversed = reversed xor bit
-            bit = bit shr 1
-        }
-        reversed = reversed xor bit
-        if (index < reversed) {
-            val realValue = real[index]
-            real[index] = real[reversed]
-            real[reversed] = realValue
-            val imaginaryValue = imaginary[index]
-            imaginary[index] = imaginary[reversed]
-            imaginary[reversed] = imaginaryValue
-        }
-    }
-    var length = 2
-    while (length <= real.size) {
-        val angle = -2.0 * PI / length
-        val stepReal = cos(angle)
-        val stepImaginary = sin(angle)
-        for (block in real.indices step length) {
-            var weightReal = 1.0
-            var weightImaginary = 0.0
-            for (offset in 0 until length / 2) {
-                if ((block + offset) % 1024 == 0) checkAnalysisCancellation(isCancelled)
-                val even = block + offset
-                val odd = even + length / 2
-                val oddReal = real[odd] * weightReal - imaginary[odd] * weightImaginary
-                val oddImaginary = real[odd] * weightImaginary + imaginary[odd] * weightReal
-                real[odd] = real[even] - oddReal
-                imaginary[odd] = imaginary[even] - oddImaginary
-                real[even] += oddReal
-                imaginary[even] += oddImaginary
-                val nextWeightReal = weightReal * stepReal - weightImaginary * stepImaginary
-                weightImaginary = weightReal * stepImaginary + weightImaginary * stepReal
-                weightReal = nextWeightReal
-            }
-        }
-        length = length shl 1
-    }
-    checkAnalysisCancellation(isCancelled)
 }
 
 private const val MIN_WINDOW_SECONDS = 8192.0 / 48000.0

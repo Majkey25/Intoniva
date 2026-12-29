@@ -49,6 +49,32 @@ class TrainerPracticeScreenTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
+    fun nextQuizQuestionPlaysOneOfTheChoicesAndScoresItOnlyOnce() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val catalog = ChordShapeCatalog.fromResources(context.resources)
+        val played = mutableListOf<Chord>()
+        val recorded = mutableListOf<Boolean>()
+        compose.setContent {
+            TuneItAllTheme {
+                ChordTrainer(TrainerMode.QUIZ, TuningCatalog.presets, NoteNotation.SHARPS,
+                    catalog, { recorded += it }, {}, { _, chord -> played += chord }, Modifier)
+            }
+        }
+        repeat(8) { index ->
+            compose.onNodeWithTag("trainer_next_question").performClick()
+            val label = formatChord(played.last(), NoteNotation.SHARPS)
+            val answer = compose.onNodeWithTag("trainer_answer_$label")
+            answer.performScrollTo().assertIsEnabled().performClick()
+            answer.assertIsNotEnabled()
+            compose.runOnIdle {
+                assertEquals(index + 1, recorded.size)
+                assertTrue(recorded.last())
+            }
+        }
+        assertEquals(8, played.distinct().size)
+    }
+
+    @Test
     fun resolvedChordQuestionsSurviveModeSwitchAndRestoration() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val restoration = StateRestorationTester(compose)
@@ -207,6 +233,11 @@ class TrainerPracticeScreenTest {
             val indices = played.map { it.rootPitchClass * instructionalChordQualities.size + instructionalChordQualities.indexOf(it.quality) }
             assertTrue(indices.zipWithNext().any { (a, b) -> b != (a + 1) % 168 })
         }
+        compose.onNodeWithTag("trainer_choose_chord").performScrollTo().performClick()
+        compose.onNodeWithTag("chord_quality_major").performScrollTo().performClick()
+        compose.onNodeWithTag("chord_root_4").performScrollTo().performClick()
+        compose.onNodeWithTag("chord_quality_minor_add_ninth").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithTag("chord_quality_minor").performScrollTo().assertIsEnabled().performClick()
     }
 
     @Test

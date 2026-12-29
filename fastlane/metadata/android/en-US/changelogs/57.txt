@@ -1,0 +1,2 @@
+Tap Show bubble in Auto-scroll to put a larger floating control on the right edge. Tap the bubble and press Start to scroll. Tap it again to stop.
+You no longer need to find a separate icon on the Home screen.

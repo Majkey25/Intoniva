@@ -27,6 +27,26 @@ import org.junit.Test
 
 class SongChordDecoderTest {
     @Test
+    fun aacNotesFollowPlaybackAcrossMissingPackets() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = File.createTempFile("timestamp-gap-", ".m4a", context.cacheDir)
+        try {
+            // Synthetic A4, a one-second timestamp gap, then E5.
+            requireNotNull(javaClass.getResourceAsStream("/audio/timestamp-gap.m4a")).use { source ->
+                file.outputStream().use { source.copyTo(it) }
+            }
+            val result = SongAudioDecoder(context).analyze(Uri.fromFile(file), SongAnalysisMode.NOTES)
+            assertTrue("Decoded timeline was ${result.durationMillis} ms", result.durationMillis in 2_900L..3_150L)
+            assertTrue("Expected the next note near 2 s, got ${result.events}",
+                result.events.any { it.startMillis in 1_850L..2_250L })
+            assertTrue("Expected silence between the tones, got ${result.events}",
+                result.events.none { it.startMillis < 1_600L && it.endMillis > 1_400L })
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun localWavBassIntroDoesNotBackdateViolinMelody() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val file = File(context.cacheDir, "bass-intro-melody.wav")
@@ -311,13 +331,24 @@ class SongChordDecoderTest {
         try {
             file.writeBytes(distortedPowerChordWav())
 
-            val result = SongAudioDecoder(context).analyze(
+            val decoder = SongAudioDecoder(context)
+            val result = decoder.analyze(
                 uri = Uri.fromFile(file),
                 mode = SongAnalysisMode.POWER,
+                retainSource = true,
             )
 
-            val event = result.events.filterIsInstance<ChordEvent>().maxBy(ChordEvent::durationMillis)
-            assertEquals(Chord(4, ChordQuality.POWER), event.chord)
+            val retained = requireNotNull(result.sourceFile)
+            try {
+                val event = result.events.filterIsInstance<ChordEvent>().maxBy(ChordEvent::durationMillis)
+                assertEquals(Chord(4, ChordQuality.POWER), event.chord)
+                assertTrue(file.delete())
+                val reanalysis = decoder.analyze(Uri.fromFile(file), SongAnalysisMode.POWER, retainedFile = retained)
+                assertEquals(result.events, reanalysis.events)
+                assertTrue(retained.isFile)
+            } finally {
+                retained.delete()
+            }
         } finally {
             file.delete()
         }

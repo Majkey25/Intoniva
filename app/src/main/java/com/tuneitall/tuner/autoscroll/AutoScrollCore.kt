@@ -44,10 +44,16 @@ data class AutoScrollGestureProfile(
     val gestureDurationMs: Long,
     val startYFraction: Float,
     val endYFraction: Float,
+    private val maximumDistanceFraction: Float,
 ) {
-    fun endYPixels(heightPixels: Int, touchSlopPixels: Int): Float =
-        minOf(heightPixels * endYFraction, heightPixels * startYFraction - 2f * touchSlopPixels)
-            .coerceAtLeast(0f)
+    fun endYPixels(heightPixels: Int, touchSlopPixels: Int, longEdgePixels: Int): Float {
+        val minimumTravel = maxOf(2f * touchSlopPixels, longEdgePixels * MIN_DISTANCE_FRACTION)
+        val maximumTravel = maxOf(minimumTravel, longEdgePixels * maximumDistanceFraction)
+        val progress = ((startYFraction - endYFraction - MIN_DISTANCE_FRACTION) /
+            (maximumDistanceFraction - MIN_DISTANCE_FRACTION)).coerceIn(0f, 1f)
+        val travel = minimumTravel + (maximumTravel - minimumTravel) * progress
+        return (heightPixels * startYFraction - travel).coerceAtLeast(0f)
+    }
 
     fun durationForTravelMs(travelPixels: Float, touchSlopPixels: Int, longPressTimeoutMs: Int): Long =
         minOf(
@@ -65,7 +71,8 @@ object AutoScrollGestureProfileFactory {
         val gestureDurationMs = (settings.gestureDurationMs * AutoScrollSpeed.durationFactor(speedLevel))
             .toLong()
             .coerceIn(MIN_GESTURE_DURATION_MS, MAX_GESTURE_DURATION_MS)
-        val distanceFraction = (settings.distancePercent / 100f * AutoScrollSpeed.distanceFactor(speedLevel))
+        val distance = settings.distancePercent / 100f
+        val distanceFraction = (distance * AutoScrollSpeed.distanceFactor(speedLevel))
             .coerceIn(MIN_DISTANCE_FRACTION, MAX_DISTANCE_FRACTION)
 
         return AutoScrollGestureProfile(
@@ -73,6 +80,7 @@ object AutoScrollGestureProfileFactory {
             gestureDurationMs = gestureDurationMs,
             startYFraction = START_Y_FRACTION,
             endYFraction = (START_Y_FRACTION - distanceFraction).coerceAtLeast(MIN_END_Y_FRACTION),
+            maximumDistanceFraction = distance * AutoScrollSpeed.distanceFactor(AutoScrollSpeed.MAX_LEVEL),
         )
     }
 }

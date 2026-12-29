@@ -1,0 +1,2 @@
+Tap Show bubble in Auto-scroll to place the floating control on the right edge. Tap the bubble and press Start to scroll. Tap it again to stop.
+The bubble stays closed until you ask for it. No separate Home screen icon is needed.

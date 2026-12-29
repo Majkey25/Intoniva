@@ -2,7 +2,7 @@
 
 Intoniva is one native Android application module.
 
-Audio flows through `AudioRecord` -> 4,096-sample overlapping PCM windows ->
+Audio flows through `AudioRecord` -> 8,192-sample overlapping PCM windows ->
 multi-candidate YIN analysis -> adaptive noise floor -> bounded online pitch
 tracker -> note targeting and hysteresis -> needle-only visual smoothing ->
 immutable UI state. This is a clean-room, pYIN-derived streaming tracker, not a
@@ -11,10 +11,12 @@ full offline pYIN implementation. No microphone samples are persisted.
 Reference tones and the confirmation chime are generated from PCM math at
 runtime. Reference tones use a decaying harmonic pluck with a silent tail and
 media audio routing. Switching tones applies a short volume ramp before the old
-track is released, avoiding abrupt waveform cuts. The one-shot confirmation
-uses notification sonification routing, respects system Silent/DND behavior,
-and does not post a notification. A bounded input gate excludes the confirmation
-window from pitch detection so the app cannot tune against its own chime.
+track is released, avoiding abrupt waveform cuts. Tuning drops microphone samples
+for 300 ms after the reference output stops so its tail stays out of the next
+analysis window. The one-shot confirmation uses notification sonification
+routing, respects system Silent/DND behavior, and does not post a notification.
+A bounded input gate excludes the confirmation window from pitch detection so
+the app cannot tune against its own chime.
 
 The metronome owns one continuous mono PCM16 `AudioTrack` at 48 kHz. A bounded
 schedule and fixed 1,024-frame buffers drive its generated clicks. Playback is
@@ -27,7 +29,8 @@ click frames map to alternating pendulum endpoints. Typed BPM input remains a
 local draft until the user confirms it, so partial values never reschedule audio.
 
 The Chords destination reads canonical Standard E guitar and Standard C ukulele
-shapes from a pinned offline `chords-db` snapshot. It does not generate arbitrary
+shapes from a compact table generated from a pinned `chords-db` snapshot. A test
+regenerates the table byte for byte. The app does not generate arbitrary
 fingerings for other tunings. Song analysis opens one user-selected URI through
 the system document picker and copies its bytes into a temporary
 `song-import-*.audio` file in private app cache. `MediaExtractor` and `MediaCodec`
@@ -48,6 +51,8 @@ reuses the click-free generated-tone player for chord and single-note ear
 exercises and stores only bounded scores.
 
 Compose renders the cents rail and extended headstocks from typed tuning data.
+Pitch readings arrive about 23 times a second and recompose only the tuner screen.
+The needle has its own layer and glides between readings at the display rate.
 The six-string guitar uses attributed Noun Project 3+3 and 6-inline PNG artwork
 with functional string controls. The metronome uses an animation-ready native
 derivative of the supplied CC0 SVG while Compose rotates only the lightweight,
@@ -60,6 +65,15 @@ rhythm summary opens a separate quick-control sheet.
 `SharedPreferences` stores bounded user settings, favorites, and at most
 100 validated custom tunings. The manifest intentionally has no Internet
 permission.
+
+After a tuning change, the tuner follows each string from its last known note to
+its new one. Those notes and the checked strings are saved with the tuning. The
+tuner stops trusting them after one day without progress. It also has no
+reliable notes when the record is damaged, when the strings could not reach the
+new tuning, or when an unusual tuning follows an update or another instrument.
+Auto then shows the note that sounds but no direction. The player taps the
+string or confirms all strings with one answer. A finished tuning restarts
+without a question.
 
 Task 12 acceptance on the dedicated API 35 emulator measured an 8.67 ms p95 for
 500 pre-generated tuner frames against the 42.7 ms hop budget, with no backlog.
